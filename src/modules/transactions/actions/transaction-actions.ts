@@ -114,6 +114,7 @@ export async function createTransactionAction(
   revalidatePath("/transactions");
   revalidatePath("/accounts");
   revalidatePath("/budgets");
+  revalidatePath("/payplan");
   revalidatePath("/dashboard");
   return {
     success: parsed.data.type === "income" ? "Income recorded." : "Expense recorded.",
@@ -152,6 +153,7 @@ export async function updateTransactionAction(
   revalidatePath("/transactions");
   revalidatePath("/accounts");
   revalidatePath("/budgets");
+  revalidatePath("/payplan");
   revalidatePath("/dashboard");
   return { success: "Transaction updated.", redirectTo: "/transactions" };
 }
@@ -165,6 +167,7 @@ export async function deleteTransactionAction(formData: FormData) {
   revalidatePath("/transactions");
   revalidatePath("/accounts");
   revalidatePath("/budgets");
+  revalidatePath("/payplan");
   revalidatePath("/dashboard");
 }
 
@@ -202,6 +205,7 @@ export async function editTransactionFromHistoryAction(
   revalidatePath("/transactions");
   revalidatePath("/accounts");
   revalidatePath("/budgets");
+  revalidatePath("/payplan");
   revalidatePath("/dashboard");
   return { success: "Transaction updated successfully." };
 }
@@ -222,6 +226,7 @@ export async function deleteTransactionFromHistoryAction(
   revalidatePath("/transactions");
   revalidatePath("/accounts");
   revalidatePath("/budgets");
+  revalidatePath("/payplan");
   revalidatePath("/dashboard");
   return { success: "Transaction deleted successfully." };
 }
@@ -241,6 +246,7 @@ export async function deleteTransactionHistoryByIdAction(
   revalidatePath("/transactions");
   revalidatePath("/accounts");
   revalidatePath("/budgets");
+  revalidatePath("/payplan");
   revalidatePath("/dashboard");
   return { ok: true };
 }

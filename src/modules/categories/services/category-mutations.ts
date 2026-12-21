@@ -73,6 +73,8 @@ export async function isOwnedCategoryReferenced(
           where user_id = ${userId} and category_id = ${categoryId}::uuid)
         + (select count(*) from budgets
           where user_id = ${userId} and category_id = ${categoryId}::uuid)
+        + (select count(*) from payplan_items
+          where user_id = ${userId} and category_id = ${categoryId}::uuid)
       )::text as total
   `);
   return BigInt(rows.rows[0]?.total ?? "0") > 0n;
