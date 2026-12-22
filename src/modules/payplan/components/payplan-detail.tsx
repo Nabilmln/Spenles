@@ -2,6 +2,8 @@
 
 import {
   createElement,
+  useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -10,15 +12,14 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowDown,
-  ArrowUp,
   ChevronRight,
-  Copy,
   GripVertical,
+  MoreHorizontal,
   Pencil,
   Plus,
   Trash2,
 } from "lucide-react";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
@@ -27,14 +28,17 @@ import { cn } from "@/lib/utils";
 import type { BudgetCategoryOption } from "@/modules/budgets/components/budget-picker-sheets";
 import { resolveCategoryIcon } from "@/modules/categories/constants/category-icons";
 import {
-  deletePayplanAction,
   deletePayplanItemAction,
   reorderPayplanItemsAction,
 } from "../actions/payplan-actions";
 import type { PayplanItemRow, PayplanSlipRow } from "../queries/payplans";
-import { formatBps, formatCompactRange, formatSignedIdr } from "./payplan-format";
+import {
+  formatBps,
+  formatCompactRange,
+  formatSignedIdr,
+} from "./payplan-format";
 import { PayplanItemSheet } from "./payplan-item-sheet";
-import { PayplanSlipSheet, type PayplanSlipSheetMode } from "./payplan-slip-sheet";
+import { PayplanProgressBar } from "./payplan-progress-bar";
 
 const expenseWarningSuffix = {
   safe: "",
@@ -48,6 +52,11 @@ const savingWarningSuffix = {
   exceeded: " · Depleted",
 };
 
+const actionRowClass =
+  "flex min-h-[3.1rem] w-full cursor-pointer items-center gap-[.85rem] rounded-[1.12rem] border-0 bg-surface-subtle px-[.95rem] py-[.75rem] text-left text-[.92rem] font-medium text-foreground transition-colors hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-600";
+
+type PendingNavigation = { kind: "href"; href: string } | { kind: "back" };
+
 export function PayplanDetail({
   slip,
   categories,
@@ -58,28 +67,31 @@ export function PayplanDetail({
   const router = useRouter();
   const toast = useToast();
 
-  const [editMode, setEditMode] = useState(false);
   const [prevPropItems, setPrevPropItems] = useState(slip.items);
   const [orderedItems, setOrderedItems] = useState<PayplanItemRow[]>(slip.items);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [slipSheetMode, setSlipSheetMode] = useState<PayplanSlipSheetMode | null>(
-    null,
-  );
+  const [actionItem, setActionItem] = useState<PayplanItemRow | null>(null);
   const [itemSheetOpen, setItemSheetOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<PayplanItemRow | null>(null);
   const [deletingItem, setDeletingItem] = useState<PayplanItemRow | null>(null);
-  const [deleteSlipOpen, setDeleteSlipOpen] = useState(false);
+  const [pendingNav, setPendingNav] = useState<PendingNavigation | null>(null);
   const [busy, startTransition] = useTransition();
 
   const itemRefs = useRef(new Map<string, HTMLLIElement>());
   const prevTopsRef = useRef<Map<string, number> | null>(null);
-  const dragInitialIdsRef = useRef<string[]>([]);
   const latestItemsRef = useRef<PayplanItemRow[]>(slip.items);
+  const allowLeaveRef = useRef(false);
 
   if (prevPropItems !== slip.items) {
     setPrevPropItems(slip.items);
     setOrderedItems(slip.items);
   }
+
+  const savedOrderKey = slip.items.map((item) => item.id).join(",");
+  const currentOrderKey = orderedItems.map((item) => item.id).join(",");
+  const hasUnsavedOrder =
+    orderedItems.length === slip.items.length &&
+    currentOrderKey !== savedOrderKey;
 
   function captureItemPositions() {
     const tops = new Map<string, number>();
@@ -114,6 +126,86 @@ export function PayplanDetail({
     }
   }, [orderedItems]);
 
+  const navigateAway = useCallback(
+    (target: PendingNavigation) => {
+      allowLeaveRef.current = true;
+      if (target.kind === "href") {
+        router.push(target.href);
+        return;
+      }
+      if (window.history.length <= 1) {
+        router.push("/payplan");
+      } else {
+        router.back();
+      }
+    },
+    [router],
+  );
+
+  useEffect(() => {
+    if (!hasUnsavedOrder) {
+      allowLeaveRef.current = false;
+      return;
+    }
+
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      if (allowLeaveRef.current) return;
+      event.preventDefault();
+    }
+
+    function handleDocumentClick(event: MouseEvent) {
+      if (allowLeaveRef.current || pendingNav !== null) return;
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+
+      const backButton = target.closest('button[aria-label^="Back to"]');
+      if (backButton) {
+        event.preventDefault();
+        event.stopPropagation();
+        setPendingNav({ kind: "back" });
+        return;
+      }
+
+      const anchor = target.closest("a[href]") as HTMLAnchorElement | null;
+      if (!anchor) return;
+      if (anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+
+      const rawHref = anchor.getAttribute("href");
+      if (!rawHref || rawHref.startsWith("#")) return;
+
+      try {
+        const resolved = new URL(anchor.href, window.location.href);
+        if (resolved.origin !== window.location.origin) return;
+        const currentUrl = `${window.location.pathname}${window.location.search}`;
+        const nextUrl = `${resolved.pathname}${resolved.search}`;
+        if (nextUrl === currentUrl) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setPendingNav({ kind: "href", href: `${nextUrl}${resolved.hash}` });
+      } catch {
+        // Ignore malformed links.
+      }
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    document.addEventListener("click", handleDocumentClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      document.removeEventListener("click", handleDocumentClick, true);
+    };
+  }, [hasUnsavedOrder, pendingNav]);
+
   const slipRemainingPct = BigInt(slip.remainingPercentageBps);
   const slipProgress =
     Number(slipRemainingPct > 10_000n ? 10_000n : slipRemainingPct) / 100;
@@ -139,34 +231,15 @@ export function PayplanDetail({
         ]
       : categories;
 
-  function persistOrder(nextItems: PayplanItemRow[], previousItems: PayplanItemRow[]) {
-    const nextIds = nextItems.map((item) => item.id);
-    startTransition(async () => {
-      const result = await reorderPayplanItemsAction({
-        payplanId: slip.id,
-        itemIds: nextIds,
-      });
-      if (result.error) {
-        setOrderedItems(previousItems);
-        latestItemsRef.current = previousItems;
-        toast.error(result.error);
-      } else {
-        router.refresh();
-      }
-    });
-  }
-
   function moveItemByOffset(index: number, delta: -1 | 1) {
     const targetIndex = index + delta;
     if (targetIndex < 0 || targetIndex >= orderedItems.length) return;
     captureItemPositions();
-    const previous = orderedItems;
     const next = [...orderedItems];
     const [moved] = next.splice(index, 1);
     next.splice(targetIndex, 0, moved);
-    setOrderedItems(next);
     latestItemsRef.current = next;
-    persistOrder(next, previous);
+    setOrderedItems(next);
   }
 
   function handleGripPointerDown(
@@ -178,7 +251,6 @@ export function PayplanDetail({
     event.currentTarget.setPointerCapture(event.pointerId);
     setDraggingId(itemId);
     latestItemsRef.current = orderedItems;
-    dragInitialIdsRef.current = orderedItems.map((item) => item.id);
   }
 
   function handleGripPointerMove(
@@ -221,16 +293,6 @@ export function PayplanDetail({
   function handleGripPointerEnd(itemId: string) {
     if (draggingId !== itemId) return;
     setDraggingId(null);
-    const finalItems = latestItemsRef.current;
-    const finalIds = finalItems.map((item) => item.id);
-    const initialIds = dragInitialIdsRef.current;
-    const changed = finalIds.some((id, idx) => id !== initialIds[idx]);
-    if (changed) {
-      const previousItems = initialIds
-        .map((id) => finalItems.find((item) => item.id === id))
-        .filter((item): item is PayplanItemRow => Boolean(item));
-      persistOrder(finalItems, previousItems);
-    }
   }
 
   function confirmDeleteItem() {
@@ -251,44 +313,39 @@ export function PayplanDetail({
     });
   }
 
-  function confirmDeleteSlip() {
+  function confirmSaveOrderAndLeave() {
+    const target = pendingNav;
+    if (!target) return;
+    const nextIds = orderedItems.map((item) => item.id);
     startTransition(async () => {
-      const fd = new FormData();
-      fd.set("id", slip.id);
-      fd.set("redirectTo", "/payplan");
-      const result = await deletePayplanAction({}, fd);
-      if (result.success) {
-        toast.success(result.success);
-        setDeleteSlipOpen(false);
-        router.push("/payplan");
-        router.refresh();
-      } else {
-        toast.error(result.error ?? "PayPlan could not be deleted.");
+      const result = await reorderPayplanItemsAction({
+        payplanId: slip.id,
+        itemIds: nextIds,
+      });
+      if (result.error) {
+        toast.error(result.error);
+        return;
       }
+      setPendingNav(null);
+      navigateAway(target);
     });
+  }
+
+  function discardOrderAndLeave() {
+    const target = pendingNav;
+    if (!target) return;
+    setOrderedItems(slip.items);
+    latestItemsRef.current = slip.items;
+    setPendingNav(null);
+    navigateAway(target);
   }
 
   return (
     <div className="grid gap-[1.1rem]">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="m-0 truncate text-[1.12rem] font-semibold tracking-[-.02em] text-foreground">
-            {slip.title}
-          </h2>
-        </div>
-
-        <Button
-          type="button"
-          variant={editMode ? "primary" : "ghost"}
-          className={cn(
-            "shrink-0 gap-[.35rem]",
-            !editMode && "border border-border bg-surface",
-          )}
-          onClick={() => setEditMode((current) => !current)}
-        >
-          <Pencil size={15} aria-hidden="true" />
-          {editMode ? "Done" : "Edit"}
-        </Button>
+      <div className="min-w-0">
+        <h2 className="m-0 truncate text-[1.12rem] font-semibold tracking-[-.02em] text-foreground">
+          {slip.title}
+        </h2>
       </div>
 
       <section
@@ -308,28 +365,11 @@ export function PayplanDetail({
           {formatIdr(slip.salaryAmount)}
         </strong>
 
-        <div
-          className="budget-progress-track"
-          role="progressbar"
-          aria-label="Remaining salary progress"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={slipProgress}
-          aria-valuetext={`${formatBps(slipRemainingPct)} left`}
-        >
-          <span
-            className="budget-progress-fill"
-            style={{ width: `${slipProgress}%` }}
-          />
-          {slipProgress > 0 ? (
-            <span
-              className="budget-progress-thumb"
-              style={{
-                left: `clamp(4px, calc(${slipProgress}% - 7px), calc(100% - 18px))`,
-              }}
-            />
-          ) : null}
-        </div>
+        <PayplanProgressBar
+          progress={slipProgress}
+          ariaLabel="Remaining salary progress"
+          ariaValueText={`${formatBps(slipRemainingPct)} left`}
+        />
       </section>
 
       <section
@@ -370,46 +410,6 @@ export function PayplanDetail({
         </article>
       </section>
 
-      {editMode ? (
-        <section
-          aria-label="Slip actions"
-          className="grid gap-[.6rem] rounded-[1.15rem] border border-border bg-surface p-[.9rem]"
-        >
-          <p className="m-0 text-[.76rem] font-medium text-muted">
-            Slip settings
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              className="gap-1.5 border border-border bg-surface-subtle"
-              onClick={() => setSlipSheetMode({ kind: "edit", slip })}
-            >
-              <Pencil size={14} aria-hidden="true" />
-              Edit slip info
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="gap-1.5 border border-border bg-surface-subtle"
-              onClick={() => setSlipSheetMode({ kind: "duplicate", source: slip })}
-            >
-              <Copy size={14} aria-hidden="true" />
-              Duplicate slip
-            </Button>
-            <Button
-              type="button"
-              variant="danger"
-              className="gap-1.5"
-              onClick={() => setDeleteSlipOpen(true)}
-            >
-              <Trash2 size={14} aria-hidden="true" />
-              Delete slip
-            </Button>
-          </div>
-        </section>
-      ) : null}
-
       <div className="flex items-center justify-between gap-2">
         <p className="m-0 text-[.8rem] font-medium text-muted">
           Categories ({orderedItems.length})
@@ -429,263 +429,283 @@ export function PayplanDetail({
 
       <ol className="m-0 grid list-none gap-[.85rem] p-0">
         {orderedItems.map((item, index) => {
-            const remainingPct = BigInt(item.remainingPercentageBps);
-            const progress =
-              Number(remainingPct > 10_000n ? 10_000n : remainingPct) / 100;
-            const iconElement = createElement(
-              resolveCategoryIcon(
-                item.categoryId ?? item.id,
-                item.name,
-                item.icon,
-              ),
-              { size: 18, "aria-hidden": true },
-            );
-            const isExpense = item.kind === "expense";
-            const isDragging = draggingId === item.id;
+          const remainingPct = BigInt(item.remainingPercentageBps);
+          const progress =
+            Number(remainingPct > 10_000n ? 10_000n : remainingPct) / 100;
+          const iconElement = createElement(
+            resolveCategoryIcon(
+              item.categoryId ?? item.id,
+              item.name,
+              item.icon,
+            ),
+            { size: 18, "aria-hidden": true },
+          );
+          const isExpense = item.kind === "expense";
+          const isDragging = draggingId === item.id;
 
-            const cardBody = (
-              <div className="grid min-w-0 flex-1 gap-[.85rem]">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-[.7rem]">
-                    <span className="grid size-[2.45rem] shrink-0 place-items-center rounded-full bg-surface-subtle text-foreground">
-                      {iconElement}
-                    </span>
-                    <div className="min-w-0">
-                      <h3 className="m-0 truncate text-[.96rem] font-semibold tracking-[-.02em] text-foreground">
-                        {item.name}
-                      </h3>
-                      <p
-                        className={cn(
-                          "m-0 mt-[.15rem] text-[.72rem] font-medium",
-                          item.status === "exceeded"
-                            ? "text-[#bd3838]"
-                            : item.status === "warning"
-                              ? "text-[#97600c]"
-                              : "text-muted",
-                        )}
-                      >
-                        {isExpense
-                          ? `Expense${expenseWarningSuffix[item.status]}`
-                          : `Saving${savingWarningSuffix[item.status]}`}
-                      </p>
-                    </div>
-                  </div>
-
-                  {!editMode && isExpense ? (
-                    <ChevronRight
-                      size={18}
-                      aria-hidden="true"
-                      className="mt-1 shrink-0 text-muted"
-                    />
-                  ) : null}
-                </div>
-
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[.78rem] tabular-nums">
-                  <span
-                    className={cn(
-                      "font-medium",
-                      remainingPct === 0n ? "text-[#bd3838]" : "text-muted",
-                    )}
-                  >
-                    {formatBps(remainingPct)} left
-                  </span>
-                  {isExpense ? (
-                    <div>
-                      <span
-                        className={cn(
-                          "font-semibold",
-                          BigInt(item.remainingAmount) < 0n
-                            ? "text-[#bd3838]"
-                            : "text-amount",
-                        )}
-                      >
-                        {formatSignedIdr(item.remainingAmount)}
-                      </span>
-                      <span className="text-muted">
-                        {" "}
-                        / {formatIdr(item.allocatedAmount)}
-                      </span>
-                    </div>
-                  ) : (
-                    <div>
-                      <span
-                        className={cn(
-                          "font-semibold",
-                          BigInt(item.cutAmount) > 0n
-                            ? "text-[#bd3838]"
-                            : "text-amount",
-                        )}
-                      >
-                        {formatIdr(item.preservedAmount)}
-                      </span>
-                      <span className="text-muted">
-                        {" "}
-                        / {formatIdr(item.allocatedAmount)}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div
-                  className="budget-progress-track"
-                  role="progressbar"
-                  aria-label={`${item.name} progress`}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={progress}
-                  aria-valuetext={`${formatBps(remainingPct)} left`}
-                >
-                  <span
-                    className="budget-progress-fill"
-                    style={{ width: `${progress}%` }}
-                  />
-                  {progress > 0 ? (
-                    <span
-                      className="budget-progress-thumb"
-                      style={{
-                        left: `clamp(4px, calc(${progress}% - 7px), calc(100% - 18px))`,
-                      }}
-                    />
-                  ) : null}
-                </div>
-              </div>
-            );
-
-            return (
-              <li
-                key={item.id}
-                ref={(el) => {
-                  if (el) {
-                    itemRefs.current.set(item.id, el);
-                  } else {
-                    itemRefs.current.delete(item.id);
-                  }
-                }}
-                className="min-w-0"
-              >
-                <article
+          const headerInfo = (
+            <div className="flex min-w-0 flex-1 items-center gap-[.7rem]">
+              <span className="grid size-[2.45rem] shrink-0 place-items-center rounded-full bg-surface-subtle text-foreground">
+                {iconElement}
+              </span>
+              <div className="min-w-0">
+                <h3 className="m-0 truncate text-[.96rem] font-semibold tracking-[-.02em] text-foreground">
+                  {item.name}
+                </h3>
+                <p
                   className={cn(
-                    "grid min-w-0 gap-[.75rem] rounded-[1.3rem] border bg-surface p-[1rem] transition-shadow",
-                    isDragging
-                      ? "border-primary-600 shadow-[0_10px_24px_rgb(15_15_18/14%)]"
-                      : "border-border",
+                    "m-0 mt-[.15rem] text-[.72rem] font-medium",
+                    item.status === "exceeded"
+                      ? "text-[#bd3838]"
+                      : item.status === "warning"
+                        ? "text-[#97600c]"
+                        : "text-muted",
                   )}
                 >
-                  <div className="flex items-center gap-[.55rem]">
-                    <button
-                      type="button"
-                      aria-label={`Reorder ${item.name}`}
-                      style={{ touchAction: "none" }}
-                      onPointerDown={(e) => handleGripPointerDown(e, item.id)}
-                      onPointerMove={(e) => handleGripPointerMove(e, item.id)}
-                      onPointerUp={() => handleGripPointerEnd(item.id)}
-                      onPointerCancel={() => handleGripPointerEnd(item.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === "ArrowUp") {
-                          e.preventDefault();
-                          moveItemByOffset(index, -1);
-                        } else if (e.key === "ArrowDown") {
-                          e.preventDefault();
-                          moveItemByOffset(index, 1);
-                        }
-                      }}
-                      className="grid size-7 shrink-0 cursor-grab touch-none place-items-center border-0 bg-transparent p-0 text-muted hover:text-foreground active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-primary-600"
-                    >
-                      <GripVertical size={18} aria-hidden="true" />
-                    </button>
+                  {isExpense
+                    ? `Expense${expenseWarningSuffix[item.status]}`
+                    : `Saving${savingWarningSuffix[item.status]}`}
+                </p>
+              </div>
+            </div>
+          );
 
-                    {!editMode && isExpense ? (
+          const metricsAndBar = (
+            <div className="grid gap-[.8rem]">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[.78rem] tabular-nums">
+                <span
+                  className={cn(
+                    "font-medium",
+                    remainingPct === 0n ? "text-[#bd3838]" : "text-muted",
+                  )}
+                >
+                  {formatBps(remainingPct)} left
+                </span>
+                {isExpense ? (
+                  <div>
+                    <span
+                      className={cn(
+                        "font-semibold",
+                        BigInt(item.remainingAmount) < 0n
+                          ? "text-[#bd3838]"
+                          : "text-amount",
+                      )}
+                    >
+                      {formatSignedIdr(item.remainingAmount)}
+                    </span>
+                    <span className="text-muted">
+                      {" "}
+                      / {formatIdr(item.allocatedAmount)}
+                    </span>
+                  </div>
+                ) : (
+                  <div>
+                    <span
+                      className={cn(
+                        "font-semibold",
+                        BigInt(item.cutAmount) > 0n
+                          ? "text-[#bd3838]"
+                          : "text-amount",
+                      )}
+                    >
+                      {formatIdr(item.preservedAmount)}
+                    </span>
+                    <span className="text-muted">
+                      {" "}
+                      / {formatIdr(item.allocatedAmount)}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <PayplanProgressBar
+                progress={progress}
+                ariaLabel={`${item.name} progress`}
+                ariaValueText={`${formatBps(remainingPct)} left`}
+              />
+            </div>
+          );
+
+          return (
+            <li
+              key={item.id}
+              ref={(el) => {
+                if (el) {
+                  itemRefs.current.set(item.id, el);
+                } else {
+                  itemRefs.current.delete(item.id);
+                }
+              }}
+              className="min-w-0"
+            >
+              <article
+                className={cn(
+                  "flex min-w-0 items-center gap-[.55rem] rounded-[1.3rem] border bg-surface p-[1rem] transition-shadow",
+                  isDragging
+                    ? "border-primary-600 shadow-[0_10px_24px_rgb(15_15_18/14%)]"
+                    : "border-border",
+                )}
+              >
+                <button
+                  type="button"
+                  aria-label={`Reorder ${item.name}`}
+                  style={{ touchAction: "none" }}
+                  onPointerDown={(e) => handleGripPointerDown(e, item.id)}
+                  onPointerMove={(e) => handleGripPointerMove(e, item.id)}
+                  onPointerUp={() => handleGripPointerEnd(item.id)}
+                  onPointerCancel={() => handleGripPointerEnd(item.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      moveItemByOffset(index, -1);
+                    } else if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      moveItemByOffset(index, 1);
+                    }
+                  }}
+                  className="grid size-7 shrink-0 cursor-grab touch-none place-items-center border-0 bg-transparent p-0 text-muted hover:text-foreground active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-primary-600"
+                >
+                  <GripVertical size={18} aria-hidden="true" />
+                </button>
+
+                <div className="grid min-w-0 flex-1 gap-[.85rem]">
+                  <div className="flex items-start justify-between gap-2">
+                    {isExpense ? (
                       <Link
                         href={`/payplan/${slip.id}/items/${item.id}`}
-                        className="min-w-0 flex-1 rounded-[.75rem] focus-visible:outline-2 focus-visible:outline-primary-600"
+                        className="flex min-w-0 flex-1 items-center gap-1 rounded-[.75rem] focus-visible:outline-2 focus-visible:outline-primary-600"
                       >
-                        {cardBody}
+                        {headerInfo}
+                        <ChevronRight
+                          size={16}
+                          aria-hidden="true"
+                          className="shrink-0 text-muted"
+                        />
                       </Link>
                     ) : (
-                      <div className="min-w-0 flex-1">{cardBody}</div>
+                      <div className="flex min-w-0 flex-1 items-center">
+                        {headerInfo}
+                      </div>
                     )}
+
+                    <button
+                      type="button"
+                      aria-label={`Actions for ${item.name}`}
+                      aria-haspopup="dialog"
+                      className="grid size-[2.2rem] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-surface-subtle text-foreground transition-colors hover:bg-primary-100 focus-visible:outline-2 focus-visible:outline-primary-600"
+                      onClick={() => setActionItem(item)}
+                    >
+                      <MoreHorizontal size={17} aria-hidden="true" />
+                    </button>
                   </div>
 
-                  {editMode ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-[.65rem]">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          aria-label={`Move ${item.name} up`}
-                          disabled={index === 0 || busy}
-                          onClick={() => moveItemByOffset(index, -1)}
-                          className="grid size-8 cursor-pointer place-items-center rounded-full border border-border bg-surface-subtle text-foreground disabled:opacity-40"
-                        >
-                          <ArrowUp size={14} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Move ${item.name} down`}
-                          disabled={index === orderedItems.length - 1 || busy}
-                          onClick={() => moveItemByOffset(index, 1)}
-                          className="grid size-8 cursor-pointer place-items-center rounded-full border border-border bg-surface-subtle text-foreground disabled:opacity-40"
-                        >
-                          <ArrowDown size={14} aria-hidden="true" />
-                        </button>
-                      </div>
+                  {isExpense ? (
+                    <Link
+                      href={`/payplan/${slip.id}/items/${item.id}`}
+                      className="block rounded-[.75rem] focus-visible:outline-2 focus-visible:outline-primary-600"
+                    >
+                      {metricsAndBar}
+                    </Link>
+                  ) : (
+                    metricsAndBar
+                  )}
+                </div>
+              </article>
+            </li>
+          );
+        })}
 
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="h-8! border border-border bg-surface-subtle px-3! text-[.76rem]! gap-1"
-                          onClick={() => {
-                            setEditingItem(item);
-                            setItemSheetOpen(true);
-                          }}
-                        >
-                          <Pencil size={13} aria-hidden="true" />
-                          Edit
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="danger"
-                          className="h-8! px-3! text-[.76rem]! gap-1"
-                          onClick={() => setDeletingItem(item)}
-                        >
-                          <Trash2 size={13} aria-hidden="true" />
-                          Delete
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
-                </article>
-              </li>
-            );
-          })}
+        <li className="min-w-0">
+          <button
+            type="button"
+            aria-label="Add category budget"
+            onClick={() => {
+              setEditingItem(null);
+              setItemSheetOpen(true);
+            }}
+            className="grid min-h-[7rem] w-full cursor-pointer place-items-center gap-2 rounded-[1.3rem] border-2 border-dashed border-border bg-surface/65 p-5 text-muted transition-colors hover:border-primary-500 hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary-600"
+          >
+            <span className="grid size-11 place-items-center rounded-full bg-primary-600 text-white shadow-sm">
+              <Plus size={20} aria-hidden="true" />
+            </span>
+            <span className="text-[.8rem] font-medium">
+              {orderedItems.length === 0
+                ? "Add category budget"
+                : "New Category Budget"}
+            </span>
+          </button>
+        </li>
+      </ol>
 
-          <li className="min-w-0">
-            <button
-              type="button"
-              aria-label="Add category budget"
-              onClick={() => {
-                setEditingItem(null);
+      <BottomSheet
+        open={actionItem !== null}
+        onClose={() => setActionItem(null)}
+        title={actionItem?.name ?? "Category options"}
+        ariaLabel="Category options"
+      >
+        <div className="grid gap-[.55rem]">
+          <button
+            type="button"
+            className={actionRowClass}
+            onClick={() => {
+              const target = actionItem;
+              setActionItem(null);
+              if (target) {
+                setEditingItem(target);
                 setItemSheetOpen(true);
-              }}
-              className="grid min-h-[7rem] w-full cursor-pointer place-items-center gap-2 rounded-[1.3rem] border-2 border-dashed border-border bg-surface/65 p-5 text-muted transition-colors hover:border-primary-500 hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary-600"
-            >
-              <span className="grid size-11 place-items-center rounded-full bg-primary-600 text-white shadow-sm">
-                <Plus size={20} aria-hidden="true" />
-              </span>
-              <span className="text-[.8rem] font-medium">
-                {orderedItems.length === 0
-                  ? "Add category budget"
-                  : "New Category Budget"}
-              </span>
-            </button>
-          </li>
-        </ol>
+              }
+            }}
+          >
+            <Pencil size={18} aria-hidden="true" />
+            <span>Edit category</span>
+          </button>
+          <button
+            type="button"
+            className={cn(actionRowClass, "text-[#bd3838]")}
+            onClick={() => {
+              const target = actionItem;
+              setActionItem(null);
+              if (target) setDeletingItem(target);
+            }}
+          >
+            <Trash2 size={18} aria-hidden="true" />
+            <span>Delete category</span>
+          </button>
+        </div>
+      </BottomSheet>
 
-      <PayplanSlipSheet
-        mode={slipSheetMode}
-        categories={categories}
-        onClose={() => setSlipSheetMode(null)}
-      />
+      <BottomSheet
+        open={pendingNav !== null}
+        onClose={() => setPendingNav(null)}
+        title="Save category order?"
+        ariaLabel="Save category order?"
+      >
+        <div className="grid gap-[1rem]">
+          <p className="m-0 text-[.86rem] text-muted">
+            You reordered categories in this PayPlan. Save the updated order
+            before leaving this page?
+          </p>
+          <div className="grid grid-cols-2 gap-[.6rem]">
+            <Button
+              type="button"
+              variant="ghost"
+              className="border border-border bg-surface-subtle"
+              disabled={busy}
+              onClick={discardOrderAndLeave}
+            >
+              Discard changes
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={busy}
+              onClick={confirmSaveOrderAndLeave}
+            >
+              {busy ? "Saving..." : "Save order"}
+            </Button>
+          </div>
+        </div>
+      </BottomSheet>
 
       <PayplanItemSheet
         open={itemSheetOpen}
@@ -707,16 +727,6 @@ export function PayplanDetail({
         pending={busy}
         onConfirm={confirmDeleteItem}
         onClose={() => setDeletingItem(null)}
-      />
-
-      <ConfirmDialog
-        open={deleteSlipOpen}
-        title="Delete entire PayPlan slip?"
-        message={`Delete "${slip.title}" and all of its category allocations? Your recorded transactions remain intact.`}
-        confirmLabel="Delete slip"
-        pending={busy}
-        onConfirm={confirmDeleteSlip}
-        onClose={() => setDeleteSlipOpen(false)}
       />
     </div>
   );

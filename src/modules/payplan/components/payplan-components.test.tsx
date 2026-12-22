@@ -1,8 +1,13 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const { pushMock, reorderMock } = vi.hoisted(() => ({
+  pushMock: vi.fn(),
+  reorderMock: vi.fn(async () => ({ success: "Order updated." })),
+}));
+
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), push: pushMock, back: vi.fn() }),
 }));
 
 vi.mock("react-dom", async (importOriginal) => {
@@ -23,14 +28,18 @@ vi.mock("../actions/payplan-actions", () => ({
   addPayplanItemAction: vi.fn(async () => ({ success: "Category added." })),
   updatePayplanItemAction: vi.fn(async () => ({ success: "Category updated." })),
   deletePayplanItemAction: vi.fn(async () => ({ success: "Category removed." })),
-  reorderPayplanItemsAction: vi.fn(async () => ({ success: "Order updated." })),
+  reorderPayplanItemsAction: reorderMock,
 }));
 
 import type { PayplanListData, PayplanSlipRow } from "../queries/payplans";
 import { PayplanDetail } from "./payplan-detail";
 import { PayplanList } from "./payplan-list";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  pushMock.mockReset();
+  reorderMock.mockClear();
+});
 
 const sampleSlip: PayplanSlipRow = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -139,9 +148,12 @@ describe("PayplanList", () => {
     expect(screen.getAllByText("− Rp 500.000").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("December Payday")).toBeInTheDocument();
     expect(screen.getByText("Over salary")).toBeInTheDocument();
-    expect(
-      screen.getByRole("progressbar", { name: "Remaining salary progress for December Payday" }),
-    ).toHaveAttribute("aria-valuetext", "0% left");
+
+    const bar = screen.getByRole("progressbar", {
+      name: "Remaining salary progress for December Payday",
+    });
+    expect(bar).toHaveAttribute("aria-valuetext", "0% left");
+    expect(bar.querySelector(".payplan-progress-fill-animated")).toBeNull();
   });
 
   it("renders the dashed skeleton add slip button and opens the slip-only create sheet", () => {
@@ -169,7 +181,7 @@ describe("PayplanList", () => {
 });
 
 describe("PayplanDetail", () => {
-  it("renders ordered expense and saving items, links expense items to transactions, and toggles separate edit controls", () => {
+  it("renders per-card three-dot actions without top Edit, slip settings, or move buttons", () => {
     render(<PayplanDetail slip={sampleSlip} categories={categories} />);
 
     expect(screen.getByText("Food & Drinks")).toBeInTheDocument();
@@ -181,28 +193,57 @@ describe("PayplanDetail", () => {
     expect(screen.getByText("Saving · Depleted")).toBeInTheDocument();
     expect(screen.queryByText("Safe")).not.toBeInTheDocument();
     expect(screen.queryByText(/Left:/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Food & Drinks/ })).toHaveAttribute(
-      "href",
-      `/payplan/${sampleSlip.id}/items/${sampleSlip.items[0].id}`,
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete slip" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Move .* up/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Food & Drinks" }));
+    expect(screen.getByRole("button", { name: "Edit category" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete category" })).toBeInTheDocument();
+  });
+
+  it("animates progress bars when remaining > 0 and prompts a slide-up modal before leaving with unsaved reorder", async () => {
+    render(
+      <div>
+        <a href="/dashboard">Home</a>
+        <PayplanDetail slip={sampleSlip} categories={categories} />
+      </div>,
     );
 
-    expect(screen.queryByRole("button", { name: "Delete slip" })).not.toBeInTheDocument();
+    const zeroBar = screen.getByRole("progressbar", {
+      name: "Remaining salary progress",
+    });
+    expect(zeroBar.querySelector(".payplan-progress-fill-animated")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    expect(screen.getByRole("button", { name: "Edit slip info" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete slip" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Delete" }).length).toBe(2);
+    const grip = screen.getByRole("button", { name: "Reorder Food & Drinks" });
+    fireEvent.keyDown(grip, { key: "ArrowDown" });
+    expect(reorderMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("link", { name: "Home" }));
+    expect(
+      screen.getByRole("dialog", { name: "Save category order?" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save order" }));
+    await waitFor(() => expect(reorderMock).toHaveBeenCalledTimes(1));
+    expect(pushMock).toHaveBeenCalledWith("/dashboard");
   });
 
   it("provides a dashed skeleton card for adding categories and opens the calculator with live remaining budget", () => {
     render(<PayplanDetail slip={partialSlip} categories={categories} />);
 
-    expect(
-      screen.getByRole("progressbar", { name: "Remaining salary progress" }),
-    ).toHaveAttribute("aria-valuenow", "80");
-    expect(
-      screen.getByRole("progressbar", { name: "Food & Drinks progress" }),
-    ).toHaveAttribute("aria-valuetext", "66,67% left");
+    const salaryBar = screen.getByRole("progressbar", {
+      name: "Remaining salary progress",
+    });
+    expect(salaryBar).toHaveAttribute("aria-valuenow", "80");
+    expect(salaryBar.querySelector(".payplan-progress-fill-animated")).not.toBeNull();
+
+    const itemBar = screen.getByRole("progressbar", {
+      name: "Food & Drinks progress",
+    });
+    expect(itemBar).toHaveAttribute("aria-valuetext", "66,67% left");
+    expect(itemBar.querySelector(".payplan-progress-fill-animated")).not.toBeNull();
     expect(screen.getByText("66,67% left")).toBeInTheDocument();
     expect(screen.getAllByText("Rp 4.000.000").length).toBeGreaterThanOrEqual(2);
 

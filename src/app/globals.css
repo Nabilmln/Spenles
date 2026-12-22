@@ -184,6 +184,34 @@ body {
   box-shadow: 0 0 0 1px #a8d1eb;
 }
 
+@keyframes payplan-fill-grow {
+  from {
+    width: 0%;
+  }
+  to {
+    width: var(--payplan-progress, 0%);
+  }
+}
+
+@keyframes payplan-thumb-grow {
+  from {
+    left: 4px;
+  }
+  to {
+    left: clamp(4px, calc(var(--payplan-progress, 0%) - 7px), calc(100% - 18px));
+  }
+}
+
+.payplan-progress-fill-animated {
+  width: var(--payplan-progress, 0%);
+  animation: payplan-fill-grow 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.payplan-progress-thumb-animated {
+  left: clamp(4px, calc(var(--payplan-progress, 0%) - 7px), calc(100% - 18px));
+  animation: payplan-thumb-grow 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .card {
   padding: 1rem;
   border: 1px solid var(--border);

@@ -14,6 +14,7 @@ import type { BudgetCategoryOption } from "@/modules/budgets/components/budget-p
 import { deletePayplanAction } from "../actions/payplan-actions";
 import type { PayplanListData, PayplanSlipRow } from "../queries/payplans";
 import { formatBps, formatSignedIdr } from "./payplan-format";
+import { PayplanProgressBar } from "./payplan-progress-bar";
 import { PayplanSlipSheet, type PayplanSlipSheetMode } from "./payplan-slip-sheet";
 import { PayplanSummaryCard } from "./payplan-summary-card";
 
@@ -138,28 +139,11 @@ export function PayplanList({
                     </div>
                   </div>
 
-                  <div
-                    className="budget-progress-track"
-                    role="progressbar"
-                    aria-label={`Remaining salary progress for ${slip.title}`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={progress}
-                    aria-valuetext={`${formatBps(remainingPct)} left`}
-                  >
-                    <span
-                      className="budget-progress-fill"
-                      style={{ width: `${progress}%` }}
-                    />
-                    {progress > 0 ? (
-                      <span
-                        className="budget-progress-thumb"
-                        style={{
-                          left: `clamp(4px, calc(${progress}% - 7px), calc(100% - 18px))`,
-                        }}
-                      />
-                    ) : null}
-                  </div>
+                  <PayplanProgressBar
+                    progress={progress}
+                    ariaLabel={`Remaining salary progress for ${slip.title}`}
+                    ariaValueText={`${formatBps(remainingPct)} left`}
+                  />
 
                   <div className="flex items-center justify-between gap-2 text-[.75rem] tabular-nums">
                     <span className="text-muted">
