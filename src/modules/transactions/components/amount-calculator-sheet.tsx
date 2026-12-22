@@ -63,10 +63,16 @@ export function AmountCalculatorSheet({
   open,
   onClose,
   onCommit,
+  initialAmount,
+  availableBudget,
+  remainingLabel = "Remaining budget",
 }: {
   open: boolean;
   onClose: () => void;
   onCommit: (amount: string) => void;
+  initialAmount?: string;
+  availableBudget?: string;
+  remainingLabel?: string;
 }) {
   const [expression, setExpression] = useState("");
   const [calculatorError, setCalculatorError] = useState("");
@@ -75,7 +81,9 @@ export function AmountCalculatorSheet({
   if (prevOpen !== open) {
     setPrevOpen(open);
     if (open) {
-      setExpression("");
+      setExpression(
+        initialAmount && /^[1-9]\d*$/u.test(initialAmount) ? initialAmount : "",
+      );
       setCalculatorError("");
     }
   }
@@ -103,6 +111,14 @@ export function AmountCalculatorSheet({
       return null;
     }
   }, [expression, result]);
+
+  const remainingAfterInput = useMemo(() => {
+    if (availableBudget === undefined) return null;
+    const base = /^-?\d+$/u.test(availableBudget) ? BigInt(availableBudget) : 0n;
+    const current =
+      previewTotal && /^\d+$/u.test(previewTotal) ? BigInt(previewTotal) : 0n;
+    return base - current;
+  }, [availableBudget, previewTotal]);
 
   function append(char: string) {
     setExpression((current) => current + char);
@@ -166,6 +182,21 @@ export function AmountCalculatorSheet({
         >
           Total: {previewTotal === null ? "—" : formatIdr(previewTotal)}
         </output>
+        {remainingAfterInput !== null ? (
+          <output
+            className={cn(
+              "min-h-[1.25rem] w-full text-[.76rem] font-medium tabular-nums",
+              remainingAfterInput < 0n ? "text-[#bd3838]" : "text-muted",
+            )}
+            aria-label={remainingLabel}
+            aria-live="polite"
+          >
+            {remainingLabel}:{" "}
+            {remainingAfterInput < 0n
+              ? `− ${formatIdr(-remainingAfterInput)}`
+              : formatIdr(remainingAfterInput)}
+          </output>
+        ) : null}
       </div>
       <FormMessage>{calculatorError}</FormMessage>
       <div className="mb-[.5rem] grid grid-cols-5 gap-[.45rem]">
