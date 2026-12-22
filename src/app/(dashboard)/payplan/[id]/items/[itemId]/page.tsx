@@ -1,17 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireSessionUser } from "@/lib/auth/require-session";
+import { EmptyState } from "@/components/feedback/empty-state";
 import { TransactionCard } from "@/components/transactions/transaction-card";
-import { emptyStateClass, pageStackClass } from "@/components/ui/styles";
-import { formatRangeLong } from "@/lib/dates/format-id";
+import { pageStackClass } from "@/components/ui/styles";
 import { formatIdr } from "@/lib/money/format-idr";
+import { requireSessionUser } from "@/lib/auth/require-session";
 import { cn } from "@/lib/utils";
 import {
   getOwnedPayplanItemTransactions,
   payplanIdSchema,
   payplanItemIdSchema,
 } from "@/modules/payplan";
-import { formatSignedIdr } from "@/modules/payplan/components/payplan-format";
+import {
+  formatBps,
+  formatCompactRange,
+  formatSignedIdr,
+} from "@/modules/payplan/components/payplan-format";
+import { PayplanProgressBar } from "@/modules/payplan/components/payplan-progress-bar";
 
 export const dynamic = "force-dynamic";
 
@@ -34,54 +39,79 @@ export default async function PayplanItemTransactionsPage({
   if (!data) notFound();
 
   const remainingBig = BigInt(data.item.remainingAmount);
+  const remainingPct = BigInt(data.item.remainingPercentageBps);
+  const progress =
+    Number(remainingPct > 10_000n ? 10_000n : remainingPct) / 100;
 
   return (
     <div className={pageStackClass}>
-      <section className="grid gap-[.7rem] rounded-[1.3rem] border border-border bg-surface p-[1.05rem]">
-        <div className="min-w-0">
-          <h2 className="m-0 truncate text-[1.08rem] font-semibold tracking-[-.02em] text-foreground">
-            {data.item.name}
-          </h2>
-          <p className="m-0 mt-[.15rem] text-[.74rem] text-muted">
-            {data.slip.title} ·{" "}
-            {formatRangeLong(data.slip.paydayDate, data.slip.effectiveEndDate)}
-          </p>
+      <div className="min-w-0">
+        <h2 className="m-0 truncate text-[1.12rem] font-semibold tracking-[-.02em] text-foreground">
+          {data.item.name}
+        </h2>
+        <p className="m-0 mt-[.15rem] text-[.75rem] text-muted">
+          {data.slip.title}
+        </p>
+      </div>
+
+      <section
+        aria-label="Category spending overview"
+        className="grid gap-[.85rem] rounded-[1.3rem] border border-border bg-surface p-[1.05rem]"
+      >
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-[.75rem] font-medium text-muted">Spent</span>
+          <span className="shrink-0 text-[.74rem] font-medium text-muted tabular-nums">
+            {formatCompactRange(data.slip.paydayDate, data.slip.effectiveEndDate)}
+          </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 border-t border-border pt-[.75rem] tabular-nums">
-          <div className="grid min-w-0 gap-0.5">
-            <span className="text-[.68rem] text-muted">Budget</span>
-            <strong className="truncate text-[.85rem] font-semibold text-foreground">
-              {formatIdr(data.item.allocatedAmount)}
-            </strong>
-          </div>
-          <div className="grid min-w-0 gap-0.5 text-center">
-            <span className="text-[.68rem] text-muted">Spent</span>
-            <strong className="truncate text-[.85rem] font-semibold text-amount">
-              {formatIdr(data.item.spentAmount)}
-            </strong>
-          </div>
-          <div className="grid min-w-0 gap-0.5 text-right">
-            <span className="text-[.68rem] text-muted">Left</span>
-            <strong
-              className={cn(
-                "truncate text-[.85rem] font-semibold",
-                remainingBig < 0n ? "text-[#bd3838]" : "text-foreground",
-              )}
-            >
-              {formatSignedIdr(data.item.remainingAmount)}
-            </strong>
-          </div>
-        </div>
+        <strong className="min-w-0 text-center text-[1.28rem] font-semibold tracking-[-.03em] text-amount tabular-nums [overflow-wrap:anywhere]">
+          {formatIdr(data.item.spentAmount)}
+        </strong>
+
+        <PayplanProgressBar
+          progress={progress}
+          ariaLabel={`${data.item.name} remaining budget`}
+          ariaValueText={`${formatBps(remainingPct)} left`}
+        />
+      </section>
+
+      <section
+        aria-label="Category summary"
+        className="grid grid-cols-3 gap-[.35rem]"
+      >
+        <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
+          <p className="m-0 text-[.69rem] font-medium text-muted">Budget</p>
+          <strong className="text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] text-foreground tabular-nums [overflow-wrap:anywhere]">
+            {formatIdr(data.item.allocatedAmount)}
+          </strong>
+        </article>
+
+        <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
+          <p className="m-0 text-[.69rem] font-medium text-muted">Spent</p>
+          <strong className="text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] text-amount tabular-nums [overflow-wrap:anywhere]">
+            {formatIdr(data.item.spentAmount)}
+          </strong>
+        </article>
+
+        <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
+          <p className="m-0 text-[.69rem] font-medium text-muted">Remaining</p>
+          <strong
+            className={cn(
+              "text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] tabular-nums [overflow-wrap:anywhere]",
+              remainingBig < 0n ? "text-[#bd3838]" : "text-foreground",
+            )}
+          >
+            {formatSignedIdr(data.item.remainingAmount)}
+          </strong>
+        </article>
       </section>
 
       {data.transactions.length === 0 ? (
-        <div className={emptyStateClass}>
-          <p className="m-0 text-muted">
-            No expenses recorded for {data.item.name} within this payday cycle
-            yet.
-          </p>
-        </div>
+        <EmptyState
+          title="No transactions yet"
+          description={`No expenses recorded for ${data.item.name} in this payday period.`}
+        />
       ) : (
         <div className="grid gap-[.75rem]">
           {data.transactions.map((tx) => (

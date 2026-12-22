@@ -12,7 +12,6 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ChevronRight,
   GripVertical,
   MoreHorizontal,
   Pencil,
@@ -573,14 +572,9 @@ export function PayplanDetail({
                     {isExpense ? (
                       <Link
                         href={`/payplan/${slip.id}/items/${item.id}`}
-                        className="flex min-w-0 flex-1 items-center gap-1 rounded-[.75rem] focus-visible:outline-2 focus-visible:outline-primary-600"
+                        className="flex min-w-0 flex-1 items-center rounded-[.75rem] focus-visible:outline-2 focus-visible:outline-primary-600"
                       >
                         {headerInfo}
-                        <ChevronRight
-                          size={16}
-                          aria-hidden="true"
-                          className="shrink-0 text-muted"
-                        />
                       </Link>
                     ) : (
                       <div className="flex min-w-0 flex-1 items-center">
