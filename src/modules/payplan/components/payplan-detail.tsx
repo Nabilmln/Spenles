@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { createElement, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -55,6 +55,7 @@ export function PayplanDetail({
   const toast = useToast();
 
   const [editMode, setEditMode] = useState(false);
+  const [prevPropItems, setPrevPropItems] = useState(slip.items);
   const [orderedItems, setOrderedItems] = useState<PayplanItemRow[]>(slip.items);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [slipSheetMode, setSlipSheetMode] = useState<PayplanSlipSheetMode | null>(
@@ -70,10 +71,10 @@ export function PayplanDetail({
   const dragInitialIdsRef = useRef<string[]>([]);
   const latestItemsRef = useRef<PayplanItemRow[]>(slip.items);
 
-  useEffect(() => {
+  if (prevPropItems !== slip.items) {
+    setPrevPropItems(slip.items);
     setOrderedItems(slip.items);
-    latestItemsRef.current = slip.items;
-  }, [slip.items]);
+  }
 
   const slipPercent = BigInt(slip.percentageBps);
   const slipProgress =
@@ -132,7 +133,8 @@ export function PayplanDetail({
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     setDraggingId(itemId);
-    dragInitialIdsRef.current = latestItemsRef.current.map((item) => item.id);
+    latestItemsRef.current = orderedItems;
+    dragInitialIdsRef.current = orderedItems.map((item) => item.id);
   }
 
   function handleGripPointerMove(
@@ -385,10 +387,13 @@ export function PayplanDetail({
             const percent = BigInt(item.percentageBps);
             const progress =
               Number(percent > 10_000n ? 10_000n : percent) / 100;
-            const Icon = resolveCategoryIcon(
-              item.categoryId ?? item.id,
-              item.name,
-              item.icon,
+            const iconElement = createElement(
+              resolveCategoryIcon(
+                item.categoryId ?? item.id,
+                item.name,
+                item.icon,
+              ),
+              { size: 18, "aria-hidden": true },
             );
             const isExpense = item.kind === "expense";
             const isDragging = draggingId === item.id;
@@ -398,7 +403,7 @@ export function PayplanDetail({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-[.7rem]">
                     <span className="grid size-[2.45rem] shrink-0 place-items-center rounded-full bg-surface-subtle text-foreground">
-                      <Icon size={18} aria-hidden="true" />
+                      {iconElement}
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
@@ -642,9 +647,9 @@ export function PayplanDetail({
         title="Remove category from PayPlan?"
         message={`Remove ${deletingItem?.name ?? "this item"} from ${slip.title}? Recorded transactions in this category will not be deleted.`}
         confirmLabel="Remove category"
-        busy={busy}
+        pending={busy}
         onConfirm={confirmDeleteItem}
-        onCancel={() => setDeletingItem(null)}
+        onClose={() => setDeletingItem(null)}
       />
 
       <ConfirmDialog
@@ -652,9 +657,9 @@ export function PayplanDetail({
         title="Delete entire PayPlan slip?"
         message={`Delete "${slip.title}" and all of its category allocations? Your recorded transactions remain intact.`}
         confirmLabel="Delete slip"
-        busy={busy}
+        pending={busy}
         onConfirm={confirmDeleteSlip}
-        onCancel={() => setDeleteSlipOpen(false)}
+        onClose={() => setDeleteSlipOpen(false)}
       />
     </div>
   );

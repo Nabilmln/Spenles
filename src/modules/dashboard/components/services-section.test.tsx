@@ -62,6 +62,7 @@ describe("ServicesSection", () => {
       "Accounts",
       "Budgets",
       "Categories",
+      "PayPlan",
       "Reports",
       "Split Bill",
       "Transactions",

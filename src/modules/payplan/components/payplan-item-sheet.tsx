@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { createElement, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { AmountInput } from "@/components/ui/amount-input";
@@ -68,10 +68,13 @@ function PayplanItemForm({
   const [iconSheetOpen, setIconSheetOpen] = useState(false);
 
   const selectedCategory = categories.find((cat) => cat.id === categoryId);
-  const SavingIcon = resolveCategoryIcon(
-    initial?.id ?? "saving",
-    label || "Saving",
-    icon,
+  const savingIconNode = createElement(
+    resolveCategoryIcon(
+      initial?.id ?? "saving",
+      label || "Saving",
+      icon,
+    ),
+    { size: 19, "aria-hidden": true },
   );
 
   return (
@@ -142,7 +145,7 @@ function PayplanItemForm({
                 className="grid size-[2.9rem] shrink-0 cursor-pointer place-items-center rounded-[1.12rem] border border-border bg-white text-foreground"
                 onClick={() => setIconSheetOpen(true)}
               >
-                <SavingIcon size={19} aria-hidden="true" />
+                {savingIconNode}
               </button>
               <input
                 className={inputClass}
@@ -169,7 +172,17 @@ function PayplanItemForm({
           />
         </div>
 
-        <input type="hidden" name="pendingMarker" value={pending ? "1" : "0"} />
+        <Button
+          type="submit"
+          disabled={pending}
+          className="w-full justify-center"
+        >
+          {pending
+            ? "Saving..."
+            : initial
+              ? "Save changes"
+              : "Add to PayPlan"}
+        </Button>
       </form>
 
       <BudgetCategorySheet
@@ -211,15 +224,6 @@ export function PayplanItemSheet({
       onClose={onClose}
       title={title}
       ariaLabel={title}
-      footer={
-        <Button
-          type="submit"
-          form="payplan-item-sheet-form"
-          className="w-full justify-center"
-        >
-          {initial ? "Save changes" : "Add to PayPlan"}
-        </Button>
-      }
     >
       {open ? (
         <PayplanItemForm

@@ -17,8 +17,9 @@ describe("mobile dashboard cards", () => {
     expect(screen.queryByRole("link", { name: "Add Expense" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Accounts" })).toHaveAttribute("href", "/accounts");
     expect(screen.getByRole("link", { name: "Split Bill" })).toHaveAttribute("href", "/split-bills");
-    expect(screen.getByRole("link", { name: "Categories" })).toHaveAttribute("href", "/categories");
+    expect(screen.getByRole("link", { name: "PayPlan" })).toHaveAttribute("href", "/payplan");
     expect(screen.getByRole("link", { name: "Reports" })).toHaveAttribute("href", "/reports");
+    expect(screen.queryByRole("link", { name: "Categories" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Ekspor|Notifikasi|Add Expense/ })).not.toBeInTheDocument();
   });
 

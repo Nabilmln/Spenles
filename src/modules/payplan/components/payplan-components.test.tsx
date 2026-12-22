@@ -1,0 +1,154 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+
+vi.mock("react-dom", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-dom")>();
+  return {
+    ...actual,
+    createPortal: (node: React.ReactNode) => node,
+  };
+});
+
+vi.mock("../actions/payplan-actions", () => ({
+  createPayplanAction: vi.fn(async () => ({ success: "PayPlan saved." })),
+  updatePayplanSlipAction: vi.fn(async () => ({ success: "PayPlan updated." })),
+  deletePayplanAction: vi.fn(async () => ({ success: "PayPlan deleted." })),
+  addPayplanItemAction: vi.fn(async () => ({ success: "Category added." })),
+  updatePayplanItemAction: vi.fn(async () => ({ success: "Category updated." })),
+  deletePayplanItemAction: vi.fn(async () => ({ success: "Category removed." })),
+  reorderPayplanItemsAction: vi.fn(async () => ({ success: "Order updated." })),
+}));
+
+import type { PayplanListData, PayplanSlipRow } from "../queries/payplans";
+import { PayplanDetail } from "./payplan-detail";
+import { PayplanList } from "./payplan-list";
+
+afterEach(cleanup);
+
+const sampleSlip: PayplanSlipRow = {
+  id: "11111111-1111-4111-8111-111111111111",
+  title: "December Payday",
+  salaryAmount: "10000000",
+  paydayDate: "2026-11-25",
+  nextPaydayDate: "2026-12-25",
+  effectiveEndDate: "2026-12-24",
+  totalSpent: "10500000",
+  remainingSalary: "-500000",
+  totalAllocated: "10000000",
+  totalExpenseAllocated: "8000000",
+  totalSavingAllocated: "2000000",
+  unallocatedSalary: "0",
+  percentageBps: "10500",
+  status: "exceeded",
+  expenseCount: 1,
+  savingCount: 1,
+  items: [
+    {
+      id: "22222222-2222-4222-8222-222222222222",
+      payplanId: "11111111-1111-4111-8111-111111111111",
+      kind: "expense",
+      categoryId: "33333333-3333-4333-8333-333333333333",
+      name: "Food & Drinks",
+      icon: "utensils",
+      allocatedAmount: "8000000",
+      spentAmount: "10500000",
+      remainingAmount: "-2500000",
+      preservedAmount: "0",
+      cutAmount: "0",
+      percentageBps: "13125",
+      status: "exceeded",
+      sortOrder: 0,
+    },
+    {
+      id: "44444444-4444-4444-8444-444444444444",
+      payplanId: "11111111-1111-4111-8111-111111111111",
+      kind: "saving",
+      categoryId: null,
+      name: "Emergency Fund",
+      icon: "wallet",
+      allocatedAmount: "2000000",
+      spentAmount: "0",
+      remainingAmount: "0",
+      preservedAmount: "0",
+      cutAmount: "2000000",
+      percentageBps: "0",
+      status: "exceeded",
+      sortOrder: 1,
+    },
+  ],
+};
+
+const listData: PayplanListData = {
+  totals: {
+    totalIncome: "10000000",
+    totalRemaining: "-500000",
+  },
+  slips: [sampleSlip],
+};
+
+const categories = [
+  {
+    id: "33333333-3333-4333-8333-333333333333",
+    name: "Food & Drinks",
+    icon: "utensils",
+  },
+];
+
+describe("PayplanList", () => {
+  it("renders summary totals including negative remaining salary and slip cards", () => {
+    render(<PayplanList data={listData} categories={categories} />);
+
+    expect(screen.getByText("Total Income")).toBeInTheDocument();
+    expect(screen.getByText("Total Remaining")).toBeInTheDocument();
+    expect(screen.getByText("Rp 10.000.000")).toBeInTheDocument();
+    expect(screen.getByText("− Rp 500.000")).toBeInTheDocument();
+    expect(screen.getByText("December Payday")).toBeInTheDocument();
+    expect(screen.getByText("Over salary")).toBeInTheDocument();
+    expect(
+      screen.getByRole("progressbar", { name: "Spending progress for December Payday" }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders the dashed skeleton add slip button and opens the create sheet", () => {
+    render(<PayplanList data={listData} categories={categories} />);
+
+    const addButton = screen.getByRole("button", { name: "Add PayPlan slip" });
+    expect(addButton).toHaveClass("border-dashed");
+
+    fireEvent.click(addButton);
+    expect(screen.getByRole("dialog", { name: "Create PayPlan" })).toBeInTheDocument();
+  });
+
+  it("opens the slip action sheet with duplicate, edit, and delete", () => {
+    render(<PayplanList data={listData} categories={categories} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for December Payday" }));
+    expect(screen.getByRole("button", { name: "Duplicate slip" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit slip" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete slip" })).toBeInTheDocument();
+  });
+});
+
+describe("PayplanDetail", () => {
+  it("renders ordered expense and saving items, links expense items to transactions, and toggles separate edit controls", () => {
+    render(<PayplanDetail slip={sampleSlip} categories={categories} />);
+
+    expect(screen.getByText("Food & Drinks")).toBeInTheDocument();
+    expect(screen.getByText("Emergency Fund")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Food & Drinks/ })).toHaveAttribute(
+      "href",
+      `/payplan/${sampleSlip.id}/items/${sampleSlip.items[0].id}`,
+    );
+
+    expect(screen.queryByRole("button", { name: "Delete slip" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("button", { name: "Edit slip info" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete slip" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Delete" }).length).toBe(2);
+  });
+});

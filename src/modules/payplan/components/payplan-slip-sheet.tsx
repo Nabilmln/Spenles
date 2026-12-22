@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { createElement, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { AmountInput } from "@/components/ui/amount-input";
@@ -212,7 +212,7 @@ function PayplanSlipSheetForm({
             name="salaryAmount"
             defaultValue={salaryAmount}
             placeholder="10.000.000"
-            onChangeDigits={setSalaryAmount}
+            onChange={setSalaryAmount}
             required
           />
         </div>
@@ -324,10 +324,13 @@ function PayplanSlipSheetForm({
                   const selectedCat = categories.find(
                     (cat) => cat.id === item.categoryId,
                   );
-                  const SavingIcon = resolveCategoryIcon(
-                    item.localId,
-                    item.label || "Saving",
-                    item.icon,
+                  const savingIconNode = createElement(
+                    resolveCategoryIcon(
+                      item.localId,
+                      item.label || "Saving",
+                      item.icon,
+                    ),
+                    { size: 18, "aria-hidden": true },
                   );
                   return (
                     <div
@@ -373,7 +376,7 @@ function PayplanSlipSheetForm({
                             className="grid size-[2.9rem] shrink-0 cursor-pointer place-items-center rounded-[1.12rem] border border-border bg-surface text-foreground"
                             onClick={() => setPickingIconFor(item.localId)}
                           >
-                            <SavingIcon size={18} aria-hidden="true" />
+                            {savingIconNode}
                           </button>
                           <input
                             className={cn(inputClass, "bg-white!")}
@@ -393,7 +396,7 @@ function PayplanSlipSheetForm({
                         name={`draft-amount-${item.localId}`}
                         defaultValue={item.allocatedAmount}
                         placeholder="Allocation amount"
-                        onChangeDigits={(digits) =>
+                        onChange={(digits: string) =>
                           updateDraftItem(item.localId, {
                             allocatedAmount: digits,
                           })
@@ -406,6 +409,19 @@ function PayplanSlipSheetForm({
             )}
           </div>
         ) : null}
+        <Button
+          type="submit"
+          disabled={pending}
+          className="w-full justify-center"
+        >
+          {pending
+            ? "Saving..."
+            : mode.kind === "edit"
+              ? "Save changes"
+              : mode.kind === "duplicate"
+                ? "Save duplicate"
+                : "Save PayPlan"}
+        </Button>
       </form>
 
       <BottomSheet
@@ -474,12 +490,6 @@ export function PayplanSlipSheet({
       : mode?.kind === "duplicate"
         ? "Duplicate PayPlan"
         : "Create PayPlan";
-  const submitLabel =
-    mode?.kind === "edit"
-      ? "Save changes"
-      : mode?.kind === "duplicate"
-        ? "Save duplicate"
-        : "Save PayPlan";
 
   const formKey =
     mode === null
@@ -496,15 +506,6 @@ export function PayplanSlipSheet({
       onClose={onClose}
       title={title}
       ariaLabel={title}
-      footer={
-        <Button
-          type="submit"
-          form="payplan-slip-sheet-form"
-          className="w-full justify-center"
-        >
-          {submitLabel}
-        </Button>
-      }
     >
       {mode ? (
         <PayplanSlipSheetForm

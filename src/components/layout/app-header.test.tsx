@@ -102,6 +102,9 @@ describe("HeaderContent edit-route title resolution", () => {
     ["/transactions/abc123/edit", "Edit transaction"],
     ["/accounts/abc123/edit", "Edit account"],
     ["/budgets/abc123/edit", "Edit budget"],
+    ["/payplan", "PayPlan"],
+    ["/payplan/abc123", "PayPlan details"],
+    ["/payplan/abc123/items/item456", "Category transactions"],
     ["/split-bills/abc123/edit", "Edit split bill"],
   ];
 

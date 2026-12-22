@@ -246,9 +246,9 @@ export function PayplanList({
         title="Delete PayPlan?"
         message="Deleting this slip removes all category allocations inside it. Your recorded transactions remain intact."
         confirmLabel="Delete slip"
-        busy={deleting}
+        pending={deleting}
         onConfirm={confirmDelete}
-        onCancel={() => setDeleteSlip(null)}
+        onClose={() => setDeleteSlip(null)}
       />
     </div>
   );
