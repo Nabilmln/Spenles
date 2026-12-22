@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Delete, Divide, Minus, Plus, X, type LucideIcon } from "lucide-react";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
@@ -146,6 +146,60 @@ export function AmountCalculatorSheet({
     setExpression("");
     setCalculatorError("");
   }
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (/^[0-9+\-*/]$/u.test(event.key)) {
+        event.preventDefault();
+        setExpression((current) => current + event.key);
+        setCalculatorError("");
+        return;
+      }
+
+      if (event.key === "Backspace") {
+        event.preventDefault();
+        setExpression((current) => current.replace(/\s+$/u, "").slice(0, -1));
+        return;
+      }
+
+      if (event.key === "Delete" || event.key === "c" || event.key === "C") {
+        event.preventDefault();
+        setExpression("");
+        setCalculatorError("");
+        return;
+      }
+
+      if (event.key === "Enter") {
+        event.preventDefault();
+        if (!result) {
+          setCalculatorError(
+            "Enter the amount using the number buttons so it can be calculated.",
+          );
+          return;
+        }
+        onCommit(result);
+        onClose();
+        setExpression("");
+        setCalculatorError("");
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, result, onCommit, onClose]);
 
   return (
     <BottomSheet
