@@ -2,8 +2,7 @@
 
 import { createElement, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight } from "lucide-react";
-import { AmountInput } from "@/components/ui/amount-input";
+import { Calculator, ChevronRight } from "lucide-react";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { useToastActionState } from "@/components/ui/toast";
@@ -14,18 +13,21 @@ import {
   inputClass,
   segmentedOptionClass,
 } from "@/components/ui/styles";
+import { formatIdr } from "@/lib/money/format-idr";
 import { cn } from "@/lib/utils";
 import {
   BudgetCategorySheet,
   type BudgetCategoryOption,
 } from "@/modules/budgets/components/budget-picker-sheets";
 import { resolveCategoryIcon } from "@/modules/categories/constants/category-icons";
+import { AmountCalculatorSheet } from "@/modules/transactions/components/amount-calculator-sheet";
 import {
   addPayplanItemAction,
   updatePayplanItemAction,
   type PayplanActionState,
 } from "../actions/payplan-actions";
 import type { PayplanItemRow } from "../queries/payplans";
+import { formatSignedIdr } from "./payplan-format";
 import { PayplanIconSheet } from "./payplan-picker-sheets";
 
 function sheetFieldButtonClass() {
@@ -39,11 +41,13 @@ function PayplanItemForm({
   payplanId,
   initial,
   categories,
+  availableBudget,
   onClose,
 }: {
   payplanId: string;
   initial: PayplanItemRow | null;
   categories: BudgetCategoryOption[];
+  availableBudget: string;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -64,8 +68,12 @@ function PayplanItemForm({
     initial?.kind === "saving" ? initial.name : "",
   );
   const [icon, setIcon] = useState(initial?.icon ?? "wallet");
+  const [allocatedAmount, setAllocatedAmount] = useState(
+    initial?.allocatedAmount ?? "",
+  );
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [iconSheetOpen, setIconSheetOpen] = useState(false);
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
 
   const selectedCategory = categories.find((cat) => cat.id === categoryId);
   const savingIconNode = createElement(
@@ -76,6 +84,12 @@ function PayplanItemForm({
     ),
     { size: 19, "aria-hidden": true },
   );
+
+  const availableBig = BigInt(availableBudget);
+  const enteredBig = /^\d+$/u.test(allocatedAmount)
+    ? BigInt(allocatedAmount)
+    : 0n;
+  const remainingAfterAllocation = availableBig - enteredBig;
 
   return (
     <>
@@ -164,12 +178,41 @@ function PayplanItemForm({
 
         <div className={fieldClass}>
           <span className={fieldLabelClass}>Allocated amount (IDR)</span>
-          <AmountInput
+          <button
+            type="button"
+            className={sheetFieldButtonClass()}
+            onClick={() => setCalculatorOpen(true)}
+            aria-haspopup="dialog"
+          >
+            <span
+              className={cn(
+                "min-w-0 truncate tabular-nums",
+                !allocatedAmount && "text-muted",
+              )}
+            >
+              {allocatedAmount ? formatIdr(allocatedAmount) : "Enter amount"}
+            </span>
+            <Calculator
+              size={17}
+              aria-hidden="true"
+              className="shrink-0 text-muted"
+            />
+          </button>
+          <input
+            type="hidden"
             name="allocatedAmount"
-            defaultValue={initial?.allocatedAmount ?? ""}
-            placeholder="1.500.000"
-            required
+            value={allocatedAmount}
           />
+          <p
+            className={cn(
+              fieldHintClass,
+              "tabular-nums",
+              remainingAfterAllocation < 0n && "text-[#bd3838]",
+            )}
+          >
+            Remaining budget to allocate:{" "}
+            {formatSignedIdr(remainingAfterAllocation)}
+          </p>
         </div>
 
         <Button
@@ -184,6 +227,15 @@ function PayplanItemForm({
               : "Add to PayPlan"}
         </Button>
       </form>
+
+      <AmountCalculatorSheet
+        open={calculatorOpen}
+        onClose={() => setCalculatorOpen(false)}
+        initialAmount={allocatedAmount}
+        availableBudget={availableBudget}
+        remainingLabel="Remaining budget"
+        onCommit={setAllocatedAmount}
+      />
 
       <BudgetCategorySheet
         open={categorySheetOpen}
@@ -208,12 +260,14 @@ export function PayplanItemSheet({
   payplanId,
   initial,
   categories,
+  availableBudget,
   onClose,
 }: {
   open: boolean;
   payplanId: string;
   initial: PayplanItemRow | null;
   categories: BudgetCategoryOption[];
+  availableBudget: string;
   onClose: () => void;
 }) {
   const title = initial ? "Edit allocation" : "Add allocation";
@@ -231,6 +285,7 @@ export function PayplanItemSheet({
           payplanId={payplanId}
           initial={initial}
           categories={categories}
+          availableBudget={availableBudget}
           onClose={onClose}
         />
       ) : null}

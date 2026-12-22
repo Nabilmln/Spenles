@@ -118,6 +118,7 @@ export async function createPayplanAction(
     return {
       success: "PayPlan saved.",
       createdId: result.id,
+      redirectTo: `/payplan/${result.id}`,
     };
   } catch {
     return { error: "PayPlan could not be saved." };

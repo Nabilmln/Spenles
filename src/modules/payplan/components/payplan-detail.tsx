@@ -16,7 +16,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
-import { emptyStateClass } from "@/components/ui/styles";
 import { formatRangeLong } from "@/lib/dates/format-id";
 import { formatIdr } from "@/lib/money/format-idr";
 import { cn } from "@/lib/utils";
@@ -81,6 +80,11 @@ export function PayplanDetail({
     Number(slipPercent > 10_000n ? 10_000n : slipPercent) / 100;
   const remainingBig = BigInt(slip.remainingSalary);
   const unallocatedBig = BigInt(slip.unallocatedSalary);
+  const availableBudgetForItem = (
+    BigInt(slip.salaryAmount) -
+    (BigInt(slip.totalAllocated) -
+      (editingItem ? BigInt(editingItem.allocatedAmount) : 0n))
+  ).toString();
 
   const editCategories =
     editingItem?.kind === "expense" &&
@@ -360,30 +364,21 @@ export function PayplanDetail({
         <p className="m-0 text-[.8rem] font-medium text-muted">
           Categories ({orderedItems.length})
         </p>
-        <Button
-          type="button"
-          variant="ghost"
-          className="gap-1.5 border border-border bg-surface"
-          onClick={() => {
-            setEditingItem(null);
-            setItemSheetOpen(true);
-          }}
-        >
-          <Plus size={15} aria-hidden="true" />
-          Add category
-        </Button>
+        <span className="text-[.74rem] text-muted tabular-nums">
+          Remaining to allocate:{" "}
+          <strong
+            className={cn(
+              "font-medium",
+              unallocatedBig < 0n ? "text-[#bd3838]" : "text-foreground",
+            )}
+          >
+            {formatSignedIdr(slip.unallocatedSalary)}
+          </strong>
+        </span>
       </div>
 
-      {orderedItems.length === 0 ? (
-        <div className={emptyStateClass}>
-          <p className="m-0 text-muted">
-            No categories in this PayPlan yet. Add an expense category or saving
-            note to start splitting your salary.
-          </p>
-        </div>
-      ) : (
-        <ol className="m-0 grid list-none gap-[.85rem] p-0">
-          {orderedItems.map((item, index) => {
+      <ol className="m-0 grid list-none gap-[.85rem] p-0">
+        {orderedItems.map((item, index) => {
             const percent = BigInt(item.percentageBps);
             const progress =
               Number(percent > 10_000n ? 10_000n : percent) / 100;
@@ -622,8 +617,28 @@ export function PayplanDetail({
               </li>
             );
           })}
+
+          <li className="min-w-0">
+            <button
+              type="button"
+              aria-label="Add category budget"
+              onClick={() => {
+                setEditingItem(null);
+                setItemSheetOpen(true);
+              }}
+              className="grid min-h-[7rem] w-full cursor-pointer place-items-center gap-2 rounded-[1.3rem] border-2 border-dashed border-border bg-surface/65 p-5 text-muted transition-colors hover:border-primary-500 hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary-600"
+            >
+              <span className="grid size-11 place-items-center rounded-full bg-primary-600 text-white shadow-sm">
+                <Plus size={20} aria-hidden="true" />
+              </span>
+              <span className="text-[.8rem] font-medium">
+                {orderedItems.length === 0
+                  ? "Add category budget"
+                  : "New Category Budget"}
+              </span>
+            </button>
+          </li>
         </ol>
-      )}
 
       <PayplanSlipSheet
         mode={slipSheetMode}
@@ -636,6 +651,7 @@ export function PayplanDetail({
         payplanId={slip.id}
         initial={editingItem}
         categories={editCategories}
+        availableBudget={availableBudgetForItem}
         onClose={() => {
           setItemSheetOpen(false);
           setEditingItem(null);

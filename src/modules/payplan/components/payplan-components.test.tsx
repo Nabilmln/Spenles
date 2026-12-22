@@ -14,7 +14,10 @@ vi.mock("react-dom", async (importOriginal) => {
 });
 
 vi.mock("../actions/payplan-actions", () => ({
-  createPayplanAction: vi.fn(async () => ({ success: "PayPlan saved." })),
+  createPayplanAction: vi.fn(async () => ({
+    success: "PayPlan saved.",
+    redirectTo: "/payplan/11111111-1111-4111-8111-111111111111",
+  })),
   updatePayplanSlipAction: vi.fn(async () => ({ success: "PayPlan updated." })),
   deletePayplanAction: vi.fn(async () => ({ success: "PayPlan deleted." })),
   addPayplanItemAction: vi.fn(async () => ({ success: "Category added." })),
@@ -82,6 +85,21 @@ const sampleSlip: PayplanSlipRow = {
   ],
 };
 
+const partialSlip: PayplanSlipRow = {
+  ...sampleSlip,
+  totalAllocated: "6000000",
+  totalExpenseAllocated: "6000000",
+  totalSavingAllocated: "0",
+  unallocatedSalary: "4000000",
+  savingCount: 0,
+  items: [
+    {
+      ...sampleSlip.items[0],
+      allocatedAmount: "6000000",
+    },
+  ],
+};
+
 const listData: PayplanListData = {
   totals: {
     totalIncome: "10000000",
@@ -113,7 +131,7 @@ describe("PayplanList", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders the dashed skeleton add slip button and opens the create sheet", () => {
+  it("renders the dashed skeleton add slip button and opens the slip-only create sheet", () => {
     render(<PayplanList data={listData} categories={categories} />);
 
     const addButton = screen.getByRole("button", { name: "Add PayPlan slip" });
@@ -121,6 +139,10 @@ describe("PayplanList", () => {
 
     fireEvent.click(addButton);
     expect(screen.getByRole("dialog", { name: "Create PayPlan" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Continue to categories" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Salary allocations")).not.toBeInTheDocument();
   });
 
   it("opens the slip action sheet with duplicate, edit, and delete", () => {
@@ -150,5 +172,35 @@ describe("PayplanDetail", () => {
     expect(screen.getByRole("button", { name: "Edit slip info" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete slip" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Delete" }).length).toBe(2);
+  });
+
+  it("provides a dashed skeleton card for adding categories and opens the calculator with live remaining budget", () => {
+    render(<PayplanDetail slip={partialSlip} categories={categories} />);
+
+    const addCategoryBtn = screen.getByRole("button", {
+      name: "Add category budget",
+    });
+    expect(addCategoryBtn).toHaveClass("border-dashed");
+
+    fireEvent.click(addCategoryBtn);
+    expect(
+      screen.getByRole("dialog", { name: "Add allocation" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Enter amount/i }));
+    expect(
+      screen.getByRole("dialog", { name: "Amount calculator" }),
+    ).toBeInTheDocument();
+
+    const remainingOutput = screen.getByRole("status", {
+      name: "Remaining budget",
+    });
+    expect(remainingOutput).toHaveTextContent("Remaining budget: Rp 4.000.000");
+
+    fireEvent.click(screen.getByRole("button", { name: "1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Insert three zeros" }));
+    fireEvent.click(screen.getByRole("button", { name: "Insert three zeros" }));
+
+    expect(remainingOutput).toHaveTextContent("Remaining budget: Rp 3.000.000");
   });
 });
