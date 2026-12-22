@@ -28,6 +28,16 @@ function resolveMeta(pathname: string): HeaderMeta {
   if (/^\/budgets\/.+\/edit$/.test(path)) return { title: "Edit budget", back: "/budgets" };
   if (path === "/budgets") return { title: "Budgets", back: "/dashboard" };
 
+  const payplanItemsMatch = /^\/payplan\/([^/]+)\/items\/[^/]+$/.exec(path);
+  if (payplanItemsMatch) {
+    return {
+      title: "Category transactions",
+      back: `/payplan/${payplanItemsMatch[1]}`,
+    };
+  }
+  if (/^\/payplan\/[^/]+$/.test(path)) return { title: "PayPlan details", back: "/payplan" };
+  if (path === "/payplan") return { title: "PayPlan", back: "/dashboard" };
+
   if (path === "/categories") return { title: "Categories", back: "/dashboard" };
 
   if (path === "/split-bills/new") return { title: "Create split bill", back: "/split-bills" };
