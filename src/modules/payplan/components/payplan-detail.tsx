@@ -1,6 +1,12 @@
 "use client";
 
-import { createElement, useRef, useState, useTransition } from "react";
+import {
+  createElement,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -16,7 +22,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
-import { formatRangeLong } from "@/lib/dates/format-id";
 import { formatIdr } from "@/lib/money/format-idr";
 import { cn } from "@/lib/utils";
 import type { BudgetCategoryOption } from "@/modules/budgets/components/budget-picker-sheets";
@@ -27,20 +32,20 @@ import {
   reorderPayplanItemsAction,
 } from "../actions/payplan-actions";
 import type { PayplanItemRow, PayplanSlipRow } from "../queries/payplans";
-import { formatBps, formatSignedIdr } from "./payplan-format";
+import { formatBps, formatCompactRange, formatSignedIdr } from "./payplan-format";
 import { PayplanItemSheet } from "./payplan-item-sheet";
 import { PayplanSlipSheet, type PayplanSlipSheetMode } from "./payplan-slip-sheet";
 
-const expenseStatusLabel = {
-  safe: "Safe",
-  warning: "Near limit",
-  exceeded: "Over budget",
+const expenseWarningSuffix = {
+  safe: "",
+  warning: " · Near limit",
+  exceeded: " · Over budget",
 };
 
-const savingStatusLabel = {
-  safe: "Intact",
-  warning: "Reduced by overspend",
-  exceeded: "Depleted",
+const savingWarningSuffix = {
+  safe: "",
+  warning: " · Reduced",
+  exceeded: " · Depleted",
 };
 
 export function PayplanDetail({
@@ -67,6 +72,7 @@ export function PayplanDetail({
   const [busy, startTransition] = useTransition();
 
   const itemRefs = useRef(new Map<string, HTMLLIElement>());
+  const prevTopsRef = useRef<Map<string, number> | null>(null);
   const dragInitialIdsRef = useRef<string[]>([]);
   const latestItemsRef = useRef<PayplanItemRow[]>(slip.items);
 
@@ -74,6 +80,39 @@ export function PayplanDetail({
     setPrevPropItems(slip.items);
     setOrderedItems(slip.items);
   }
+
+  function captureItemPositions() {
+    const tops = new Map<string, number>();
+    for (const [id, el] of itemRefs.current.entries()) {
+      tops.set(id, el.getBoundingClientRect().top);
+    }
+    prevTopsRef.current = tops;
+  }
+
+  useLayoutEffect(() => {
+    const prevTops = prevTopsRef.current;
+    if (!prevTops) return;
+    prevTopsRef.current = null;
+
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    for (const [id, el] of itemRefs.current.entries()) {
+      const prevTop = prevTops.get(id);
+      if (prevTop === undefined) continue;
+      const deltaY = prevTop - el.getBoundingClientRect().top;
+      if (Math.abs(deltaY) < 1) continue;
+      el.style.transition = "none";
+      el.style.transform = `translateY(${deltaY}px)`;
+      el.getBoundingClientRect();
+      el.style.transition = "transform 220ms cubic-bezier(0.2, 0, 0, 1)";
+      el.style.transform = "";
+    }
+  }, [orderedItems]);
 
   const slipPercent = BigInt(slip.percentageBps);
   const slipProgress =
@@ -120,6 +159,7 @@ export function PayplanDetail({
   function moveItemByOffset(index: number, delta: -1 | 1) {
     const targetIndex = index + delta;
     if (targetIndex < 0 || targetIndex >= orderedItems.length) return;
+    captureItemPositions();
     const previous = orderedItems;
     const next = [...orderedItems];
     const [moved] = next.splice(index, 1);
@@ -169,6 +209,7 @@ export function PayplanDetail({
     }
 
     if (targetIndex !== currentIndex) {
+      captureItemPositions();
       const next = [...currentList];
       const [moved] = next.splice(currentIndex, 1);
       next.splice(targetIndex, 0, moved);
@@ -234,9 +275,6 @@ export function PayplanDetail({
           <h2 className="m-0 truncate text-[1.12rem] font-semibold tracking-[-.02em] text-foreground">
             {slip.title}
           </h2>
-          <p className="m-0 mt-[.15rem] text-[.75rem] text-muted">
-            {formatRangeLong(slip.paydayDate, slip.effectiveEndDate)}
-          </p>
         </div>
 
         <Button
@@ -254,32 +292,21 @@ export function PayplanDetail({
       </div>
 
       <section
-        aria-label="Slip overview"
+        aria-label="Primary salary"
         className="grid gap-[.85rem] rounded-[1.3rem] border border-border bg-surface p-[1.05rem]"
       >
-        <div className="grid grid-cols-2 gap-3 tabular-nums">
-          <div className="grid min-w-0 gap-1">
-            <span className="text-[.72rem] font-medium text-muted">
-              Primary Salary
-            </span>
-            <strong className="min-w-0 text-[.98rem] font-semibold tracking-[-.02em] text-foreground [overflow-wrap:anywhere]">
-              {formatIdr(slip.salaryAmount)}
-            </strong>
-          </div>
-          <div className="grid min-w-0 gap-1 text-right">
-            <span className="text-[.72rem] font-medium text-muted">
-              Remaining Salary
-            </span>
-            <strong
-              className={cn(
-                "min-w-0 text-[.98rem] font-semibold tracking-[-.02em] [overflow-wrap:anywhere]",
-                remainingBig < 0n ? "text-[#bd3838]" : "text-foreground",
-              )}
-            >
-              {formatSignedIdr(slip.remainingSalary)}
-            </strong>
-          </div>
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-[.75rem] font-medium text-muted">
+            Primary Salary
+          </span>
+          <span className="shrink-0 text-[.74rem] font-medium text-muted tabular-nums">
+            {formatCompactRange(slip.paydayDate, slip.effectiveEndDate)}
+          </span>
         </div>
+
+        <strong className="min-w-0 text-[1.28rem] font-semibold tracking-[-.03em] text-foreground tabular-nums [overflow-wrap:anywhere]">
+          {formatIdr(slip.salaryAmount)}
+        </strong>
 
         <div
           className="budget-progress-track"
@@ -303,21 +330,44 @@ export function PayplanDetail({
             />
           ) : null}
         </div>
+      </section>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[.74rem] text-muted tabular-nums">
-          <span>Spent: {formatIdr(slip.totalSpent)}</span>
-          <span>
-            Unallocated:{" "}
-            <strong
-              className={cn(
-                "font-medium",
-                unallocatedBig < 0n ? "text-[#bd3838]" : "text-foreground",
-              )}
-            >
-              {formatSignedIdr(slip.unallocatedSalary)}
-            </strong>
-          </span>
-        </div>
+      <section
+        aria-label="Slip summary"
+        className="grid grid-cols-3 gap-[.35rem]"
+      >
+        <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
+          <p className="m-0 text-[.69rem] font-medium text-muted">Spent</p>
+          <strong className="text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] text-amount tabular-nums [overflow-wrap:anywhere]">
+            {formatIdr(slip.totalSpent)}
+          </strong>
+        </article>
+
+        <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
+          <p className="m-0 text-[.69rem] font-medium text-muted">Remaining</p>
+          <strong
+            className={cn(
+              "text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] tabular-nums [overflow-wrap:anywhere]",
+              remainingBig < 0n ? "text-[#bd3838]" : "text-foreground",
+            )}
+          >
+            {formatSignedIdr(slip.remainingSalary)}
+          </strong>
+        </article>
+
+        <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
+          <p className="m-0 text-[.69rem] font-medium text-muted">
+            Unallocated
+          </p>
+          <strong
+            className={cn(
+              "text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] tabular-nums [overflow-wrap:anywhere]",
+              unallocatedBig < 0n ? "text-[#bd3838]" : "text-foreground",
+            )}
+          >
+            {formatSignedIdr(slip.unallocatedSalary)}
+          </strong>
+        </article>
       </section>
 
       {editMode ? (
@@ -401,14 +451,9 @@ export function PayplanDetail({
                       {iconElement}
                     </span>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="m-0 truncate text-[.96rem] font-semibold tracking-[-.02em] text-foreground">
-                          {item.name}
-                        </h3>
-                        <span className="shrink-0 rounded-full bg-surface-subtle px-2 py-[.1rem] text-[.66rem] font-medium text-muted">
-                          {isExpense ? "Expense" : "Saving"}
-                        </span>
-                      </div>
+                      <h3 className="m-0 truncate text-[.96rem] font-semibold tracking-[-.02em] text-foreground">
+                        {item.name}
+                      </h3>
                       <p
                         className={cn(
                           "m-0 mt-[.15rem] text-[.72rem] font-medium",
@@ -420,8 +465,8 @@ export function PayplanDetail({
                         )}
                       >
                         {isExpense
-                          ? expenseStatusLabel[item.status]
-                          : savingStatusLabel[item.status]}
+                          ? `Expense${expenseWarningSuffix[item.status]}`
+                          : `Saving${savingWarningSuffix[item.status]}`}
                       </p>
                     </div>
                   </div>
@@ -530,7 +575,7 @@ export function PayplanDetail({
                       : "border-border",
                   )}
                 >
-                  <div className="flex items-start gap-[.55rem]">
+                  <div className="flex items-center gap-[.55rem]">
                     <button
                       type="button"
                       aria-label={`Reorder ${item.name}`}
@@ -548,9 +593,9 @@ export function PayplanDetail({
                           moveItemByOffset(index, 1);
                         }
                       }}
-                      className="mt-1 grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-full border-0 bg-surface-subtle text-muted hover:text-foreground active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-primary-600"
+                      className="grid size-7 shrink-0 cursor-grab touch-none place-items-center border-0 bg-transparent p-0 text-muted hover:text-foreground active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-primary-600"
                     >
-                      <GripVertical size={16} aria-hidden="true" />
+                      <GripVertical size={18} aria-hidden="true" />
                     </button>
 
                     {!editMode && isExpense ? (

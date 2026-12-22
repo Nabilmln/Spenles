@@ -161,6 +161,12 @@ describe("PayplanDetail", () => {
 
     expect(screen.getByText("Food & Drinks")).toBeInTheDocument();
     expect(screen.getByText("Emergency Fund")).toBeInTheDocument();
+    expect(screen.getByText("25 Nov - 24 Dec")).toBeInTheDocument();
+    expect(screen.getByLabelText("Primary salary")).toBeInTheDocument();
+    expect(screen.getByLabelText("Slip summary")).toBeInTheDocument();
+    expect(screen.getByText("Expense · Over budget")).toBeInTheDocument();
+    expect(screen.getByText("Saving · Depleted")).toBeInTheDocument();
+    expect(screen.queryByText("Safe")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Food & Drinks/ })).toHaveAttribute(
       "href",
       `/payplan/${sampleSlip.id}/items/${sampleSlip.items[0].id}`,
@@ -202,5 +208,24 @@ describe("PayplanDetail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Insert three zeros" }));
 
     expect(remainingOutput).toHaveTextContent("Remaining budget: Rp 3.000.000");
+
+    fireEvent.keyDown(window, { key: "Backspace" });
+    fireEvent.keyDown(window, { key: "Backspace" });
+    fireEvent.keyDown(window, { key: "Backspace" });
+    fireEvent.keyDown(window, { key: "0" });
+    fireEvent.keyDown(window, { key: "0" });
+    fireEvent.keyDown(window, { key: "0" });
+    expect(remainingOutput).toHaveTextContent("Remaining budget: Rp 3.000.000");
+
+    fireEvent.keyDown(window, { key: "c" });
+    fireEvent.keyDown(window, { key: "5" });
+    fireEvent.keyDown(window, { key: "0" });
+    fireEvent.keyDown(window, { key: "0" });
+    fireEvent.keyDown(window, { key: "0" });
+    fireEvent.keyDown(window, { key: "0" });
+    fireEvent.keyDown(window, { key: "0" });
+    expect(remainingOutput).toHaveTextContent("Remaining budget: Rp 3.500.000");
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(screen.getByRole("button", { name: /Rp\s*500\.000/i })).toBeInTheDocument();
   });
 });
