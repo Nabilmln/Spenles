@@ -46,6 +46,7 @@ const sampleSlip: PayplanSlipRow = {
   totalSavingAllocated: "2000000",
   unallocatedSalary: "0",
   percentageBps: "10500",
+  remainingPercentageBps: "0",
   status: "exceeded",
   expenseCount: 1,
   savingCount: 1,
@@ -63,6 +64,7 @@ const sampleSlip: PayplanSlipRow = {
       preservedAmount: "0",
       cutAmount: "0",
       percentageBps: "13125",
+      remainingPercentageBps: "0",
       status: "exceeded",
       sortOrder: 0,
     },
@@ -79,6 +81,7 @@ const sampleSlip: PayplanSlipRow = {
       preservedAmount: "0",
       cutAmount: "2000000",
       percentageBps: "0",
+      remainingPercentageBps: "0",
       status: "exceeded",
       sortOrder: 1,
     },
@@ -87,15 +90,25 @@ const sampleSlip: PayplanSlipRow = {
 
 const partialSlip: PayplanSlipRow = {
   ...sampleSlip,
+  totalSpent: "2000000",
+  remainingSalary: "8000000",
   totalAllocated: "6000000",
   totalExpenseAllocated: "6000000",
   totalSavingAllocated: "0",
   unallocatedSalary: "4000000",
+  percentageBps: "2000",
+  remainingPercentageBps: "8000",
+  status: "safe",
   savingCount: 0,
   items: [
     {
       ...sampleSlip.items[0],
       allocatedAmount: "6000000",
+      spentAmount: "2000000",
+      remainingAmount: "4000000",
+      percentageBps: "3333",
+      remainingPercentageBps: "6667",
+      status: "safe",
     },
   ],
 };
@@ -123,12 +136,12 @@ describe("PayplanList", () => {
     expect(screen.getByText("Total Income")).toBeInTheDocument();
     expect(screen.getByText("Total Remaining")).toBeInTheDocument();
     expect(screen.getByText("Rp 10.000.000")).toBeInTheDocument();
-    expect(screen.getByText("− Rp 500.000")).toBeInTheDocument();
+    expect(screen.getAllByText("− Rp 500.000").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("December Payday")).toBeInTheDocument();
     expect(screen.getByText("Over salary")).toBeInTheDocument();
     expect(
-      screen.getByRole("progressbar", { name: "Spending progress for December Payday" }),
-    ).toBeInTheDocument();
+      screen.getByRole("progressbar", { name: "Remaining salary progress for December Payday" }),
+    ).toHaveAttribute("aria-valuetext", "0% left");
   });
 
   it("renders the dashed skeleton add slip button and opens the slip-only create sheet", () => {
@@ -167,6 +180,7 @@ describe("PayplanDetail", () => {
     expect(screen.getByText("Expense · Over budget")).toBeInTheDocument();
     expect(screen.getByText("Saving · Depleted")).toBeInTheDocument();
     expect(screen.queryByText("Safe")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Left:/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Food & Drinks/ })).toHaveAttribute(
       "href",
       `/payplan/${sampleSlip.id}/items/${sampleSlip.items[0].id}`,
@@ -182,6 +196,15 @@ describe("PayplanDetail", () => {
 
   it("provides a dashed skeleton card for adding categories and opens the calculator with live remaining budget", () => {
     render(<PayplanDetail slip={partialSlip} categories={categories} />);
+
+    expect(
+      screen.getByRole("progressbar", { name: "Remaining salary progress" }),
+    ).toHaveAttribute("aria-valuenow", "80");
+    expect(
+      screen.getByRole("progressbar", { name: "Food & Drinks progress" }),
+    ).toHaveAttribute("aria-valuetext", "66,67% left");
+    expect(screen.getByText("66,67% left")).toBeInTheDocument();
+    expect(screen.getAllByText("Rp 4.000.000").length).toBeGreaterThanOrEqual(2);
 
     const addCategoryBtn = screen.getByRole("button", {
       name: "Add category budget",

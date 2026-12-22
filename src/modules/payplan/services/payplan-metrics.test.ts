@@ -36,9 +36,12 @@ describe("calculatePayplanSlipMetrics", () => {
     expect(metrics.remainingSalary).toBe(8_000_000n);
     expect(metrics.unallocatedSalary).toBe(5_000_000n);
     expect(metrics.percentageBps).toBe(2_000n);
+    expect(metrics.remainingPercentageBps).toBe(8_000n);
     expect(metrics.status).toBe("safe");
     expect(metrics.items[0]?.remainingAmount).toBe(1_000_000n);
+    expect(metrics.items[0]?.remainingPercentageBps).toBe(3_333n);
     expect(metrics.items[1]?.preservedAmount).toBe(2_000_000n);
+    expect(metrics.items[1]?.remainingPercentageBps).toBe(10_000n);
     expect(metrics.items[1]?.cutAmount).toBe(0n);
     expect(metrics.items[1]?.status).toBe("safe");
   });
@@ -98,6 +101,7 @@ describe("calculatePayplanSlipMetrics", () => {
     });
 
     expect(metrics.remainingSalary).toBe(-600_000n);
+    expect(metrics.remainingPercentageBps).toBe(0n);
     expect(metrics.status).toBe("exceeded");
     expect(metrics.items[1]?.preservedAmount).toBe(0n);
     expect(metrics.items[1]?.cutAmount).toBe(1_000_000n);

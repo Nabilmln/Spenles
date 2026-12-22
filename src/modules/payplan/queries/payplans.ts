@@ -47,6 +47,7 @@ export type PayplanItemRow = {
   preservedAmount: string;
   cutAmount: string;
   percentageBps: string;
+  remainingPercentageBps: string;
   status: PayplanStatus;
   sortOrder: number;
 };
@@ -65,6 +66,7 @@ export type PayplanSlipRow = {
   totalSavingAllocated: string;
   unallocatedSalary: string;
   percentageBps: string;
+  remainingPercentageBps: string;
   status: PayplanStatus;
   expenseCount: number;
   savingCount: number;
@@ -135,6 +137,7 @@ function hydrateSlip(
       preservedAmount: itemMetrics.preservedAmount.toString(),
       cutAmount: itemMetrics.cutAmount.toString(),
       percentageBps: itemMetrics.percentageBps.toString(),
+      remainingPercentageBps: itemMetrics.remainingPercentageBps.toString(),
       status: itemMetrics.status,
       sortOrder: item.sort_order,
     };
@@ -154,6 +157,7 @@ function hydrateSlip(
     totalSavingAllocated: metrics.totalSavingAllocated.toString(),
     unallocatedSalary: metrics.unallocatedSalary.toString(),
     percentageBps: metrics.percentageBps.toString(),
+    remainingPercentageBps: metrics.remainingPercentageBps.toString(),
     status: metrics.status,
     expenseCount: items.filter((item) => item.kind === "expense").length,
     savingCount: items.filter((item) => item.kind === "saving").length,

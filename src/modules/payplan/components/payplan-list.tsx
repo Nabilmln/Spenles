@@ -66,8 +66,9 @@ export function PayplanList({
 
       <ol className="m-0 grid list-none gap-[.9rem] p-0">
         {data.slips.map((slip) => {
-          const percent = BigInt(slip.percentageBps);
-          const progress = Number(percent > 10_000n ? 10_000n : percent) / 100;
+          const remainingPct = BigInt(slip.remainingPercentageBps);
+          const progress =
+            Number(remainingPct > 10_000n ? 10_000n : remainingPct) / 100;
           const remainingBig = BigInt(slip.remainingSalary);
           const isOver = remainingBig < 0n;
 
@@ -120,14 +121,19 @@ export function PayplanList({
                       {statusLabel[slip.status]}
                     </span>
                     <div className="flex flex-wrap items-baseline justify-end gap-x-[.3rem] gap-y-[.15rem] text-[.79rem]">
-                      <span className="font-semibold text-amount">
-                        {formatIdr(slip.totalSpent)}
+                      <span
+                        className={cn(
+                          "font-semibold",
+                          isOver ? "text-[#bd3838]" : "text-amount",
+                        )}
+                      >
+                        {formatSignedIdr(slip.remainingSalary)}
                       </span>
                       <span className="text-muted">
                         / {formatIdr(slip.salaryAmount)}
                       </span>
                       <span className="ml-1 text-muted">
-                        {formatBps(percent)} used
+                        {formatBps(remainingPct)} left
                       </span>
                     </div>
                   </div>
@@ -135,11 +141,11 @@ export function PayplanList({
                   <div
                     className="budget-progress-track"
                     role="progressbar"
-                    aria-label={`Spending progress for ${slip.title}`}
+                    aria-label={`Remaining salary progress for ${slip.title}`}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={progress}
-                    aria-valuetext={`${formatBps(percent)} used`}
+                    aria-valuetext={`${formatBps(remainingPct)} left`}
                   >
                     <span
                       className="budget-progress-fill"
@@ -159,13 +165,8 @@ export function PayplanList({
                     <span className="text-muted">
                       {slip.expenseCount} expense · {slip.savingCount} saving
                     </span>
-                    <span
-                      className={cn(
-                        "font-semibold",
-                        isOver ? "text-[#bd3838]" : "text-foreground",
-                      )}
-                    >
-                      Remaining: {formatSignedIdr(slip.remainingSalary)}
+                    <span className="text-muted">
+                      Spent: {formatIdr(slip.totalSpent)}
                     </span>
                   </div>
                 </Link>

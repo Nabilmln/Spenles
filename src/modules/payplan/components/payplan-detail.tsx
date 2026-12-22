@@ -114,9 +114,9 @@ export function PayplanDetail({
     }
   }, [orderedItems]);
 
-  const slipPercent = BigInt(slip.percentageBps);
+  const slipRemainingPct = BigInt(slip.remainingPercentageBps);
   const slipProgress =
-    Number(slipPercent > 10_000n ? 10_000n : slipPercent) / 100;
+    Number(slipRemainingPct > 10_000n ? 10_000n : slipRemainingPct) / 100;
   const remainingBig = BigInt(slip.remainingSalary);
   const unallocatedBig = BigInt(slip.unallocatedSalary);
   const availableBudgetForItem = (
@@ -304,18 +304,18 @@ export function PayplanDetail({
           </span>
         </div>
 
-        <strong className="min-w-0 text-[1.28rem] font-semibold tracking-[-.03em] text-foreground tabular-nums [overflow-wrap:anywhere]">
+        <strong className="min-w-0 text-center text-[1.28rem] font-semibold tracking-[-.03em] text-foreground tabular-nums [overflow-wrap:anywhere]">
           {formatIdr(slip.salaryAmount)}
         </strong>
 
         <div
           className="budget-progress-track"
           role="progressbar"
-          aria-label="PayPlan salary usage"
+          aria-label="Remaining salary progress"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={slipProgress}
-          aria-valuetext={`${formatBps(slipPercent)} used`}
+          aria-valuetext={`${formatBps(slipRemainingPct)} left`}
         >
           <span
             className="budget-progress-fill"
@@ -429,9 +429,9 @@ export function PayplanDetail({
 
       <ol className="m-0 grid list-none gap-[.85rem] p-0">
         {orderedItems.map((item, index) => {
-            const percent = BigInt(item.percentageBps);
+            const remainingPct = BigInt(item.remainingPercentageBps);
             const progress =
-              Number(percent > 10_000n ? 10_000n : percent) / 100;
+              Number(remainingPct > 10_000n ? 10_000n : remainingPct) / 100;
             const iconElement = createElement(
               resolveCategoryIcon(
                 item.categoryId ?? item.id,
@@ -481,52 +481,48 @@ export function PayplanDetail({
                 </div>
 
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[.78rem] tabular-nums">
+                  <span
+                    className={cn(
+                      "font-medium",
+                      remainingPct === 0n ? "text-[#bd3838]" : "text-muted",
+                    )}
+                  >
+                    {formatBps(remainingPct)} left
+                  </span>
                   {isExpense ? (
-                    <>
+                    <div>
                       <span
                         className={cn(
-                          "font-medium",
+                          "font-semibold",
                           BigInt(item.remainingAmount) < 0n
                             ? "text-[#bd3838]"
-                            : "text-muted",
+                            : "text-amount",
                         )}
                       >
-                        Left: {formatSignedIdr(item.remainingAmount)}
+                        {formatSignedIdr(item.remainingAmount)}
                       </span>
-                      <div>
-                        <span className="font-semibold text-amount">
-                          {formatIdr(item.spentAmount)}
-                        </span>
-                        <span className="text-muted">
-                          {" "}
-                          / {formatIdr(item.allocatedAmount)}
-                        </span>
-                      </div>
-                    </>
+                      <span className="text-muted">
+                        {" "}
+                        / {formatIdr(item.allocatedAmount)}
+                      </span>
+                    </div>
                   ) : (
-                    <>
+                    <div>
                       <span
                         className={cn(
-                          "font-medium",
+                          "font-semibold",
                           BigInt(item.cutAmount) > 0n
                             ? "text-[#bd3838]"
-                            : "text-muted",
+                            : "text-amount",
                         )}
                       >
-                        {BigInt(item.cutAmount) > 0n
-                          ? `Cut: ${formatIdr(item.cutAmount)}`
-                          : "Protected"}
+                        {formatIdr(item.preservedAmount)}
                       </span>
-                      <div>
-                        <span className="font-semibold text-amount">
-                          {formatIdr(item.preservedAmount)}
-                        </span>
-                        <span className="text-muted">
-                          {" "}
-                          / {formatIdr(item.allocatedAmount)}
-                        </span>
-                      </div>
-                    </>
+                      <span className="text-muted">
+                        {" "}
+                        / {formatIdr(item.allocatedAmount)}
+                      </span>
+                    </div>
                   )}
                 </div>
 
@@ -537,7 +533,7 @@ export function PayplanDetail({
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={progress}
-                  aria-valuetext={`${formatBps(percent)}`}
+                  aria-valuetext={`${formatBps(remainingPct)} left`}
                 >
                   <span
                     className="budget-progress-fill"

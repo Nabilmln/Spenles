@@ -18,6 +18,7 @@ export type PayplanItemMetrics = {
   preservedAmount: bigint;
   cutAmount: bigint;
   percentageBps: bigint;
+  remainingPercentageBps: bigint;
   status: PayplanStatus;
 };
 
@@ -30,6 +31,7 @@ export type PayplanSlipMetrics = {
   totalSavingAllocated: bigint;
   unallocatedSalary: bigint;
   percentageBps: bigint;
+  remainingPercentageBps: bigint;
   status: PayplanStatus;
   items: PayplanItemMetrics[];
 };
@@ -91,6 +93,10 @@ export function calculatePayplanSlipMetrics({
   const remainingSalary = salaryAmount - totalSpent;
   const unallocatedSalary = salaryAmount - totalAllocated;
   const percentageBps = divideHalfUp(totalSpent * 10_000n, salaryAmount);
+  const remainingPercentageBps =
+    remainingSalary <= 0n
+      ? 0n
+      : divideHalfUp(remainingSalary * 10_000n, salaryAmount);
   const status = resolveUsageStatus(totalSpent, salaryAmount);
 
   let savingPool = remainingSalary > 0n ? remainingSalary : 0n;
@@ -98,6 +104,10 @@ export function calculatePayplanSlipMetrics({
   const computedItems: PayplanItemMetrics[] = items.map((item) => {
     if (item.kind === "expense") {
       const remainingAmount = item.allocatedAmount - item.spentAmount;
+      const itemRemainingPctBps =
+        remainingAmount <= 0n
+          ? 0n
+          : divideHalfUp(remainingAmount * 10_000n, item.allocatedAmount);
       return {
         id: item.id,
         kind: "expense",
@@ -107,6 +117,7 @@ export function calculatePayplanSlipMetrics({
         preservedAmount: 0n,
         cutAmount: 0n,
         percentageBps: divideHalfUp(item.spentAmount * 10_000n, item.allocatedAmount),
+        remainingPercentageBps: itemRemainingPctBps,
         status: resolveUsageStatus(item.spentAmount, item.allocatedAmount),
       };
     }
@@ -117,6 +128,10 @@ export function calculatePayplanSlipMetrics({
     const cutAmount = item.allocatedAmount - preservedAmount;
     const savingStatus: PayplanStatus =
       cutAmount === 0n ? "safe" : preservedAmount > 0n ? "warning" : "exceeded";
+    const savingPctBps = divideHalfUp(
+      preservedAmount * 10_000n,
+      item.allocatedAmount,
+    );
 
     return {
       id: item.id,
@@ -126,7 +141,8 @@ export function calculatePayplanSlipMetrics({
       remainingAmount: preservedAmount,
       preservedAmount,
       cutAmount,
-      percentageBps: divideHalfUp(preservedAmount * 10_000n, item.allocatedAmount),
+      percentageBps: savingPctBps,
+      remainingPercentageBps: savingPctBps,
       status: savingStatus,
     };
   });
@@ -140,6 +156,7 @@ export function calculatePayplanSlipMetrics({
     totalSavingAllocated,
     unallocatedSalary,
     percentageBps,
+    remainingPercentageBps,
     status,
     items: computedItems,
   };
