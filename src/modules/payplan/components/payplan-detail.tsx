@@ -360,8 +360,13 @@ export function PayplanDetail({
           </span>
         </div>
 
-        <strong className="min-w-0 text-center text-[1.28rem] font-semibold tracking-[-.03em] text-foreground tabular-nums [overflow-wrap:anywhere]">
-          {formatIdr(slip.salaryAmount)}
+        <strong
+          className={cn(
+            "min-w-0 text-center text-[1.28rem] font-semibold tracking-[-.03em] tabular-nums [overflow-wrap:anywhere]",
+            remainingBig < 0n ? "text-[#bd3838]" : "text-foreground",
+          )}
+        >
+          {formatSignedIdr(slip.remainingSalary)}
         </strong>
 
         <PayplanProgressBar
@@ -377,7 +382,12 @@ export function PayplanDetail({
       >
         <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
           <p className="m-0 text-[.69rem] font-medium text-muted">Spent</p>
-          <strong className="text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] text-amount tabular-nums [overflow-wrap:anywhere]">
+          <strong
+            className={cn(
+              "text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] tabular-nums [overflow-wrap:anywhere]",
+              remainingBig < 0n ? "text-[#bd3838]" : "text-amount",
+            )}
+          >
             {formatIdr(slip.totalSpent)}
           </strong>
         </article>

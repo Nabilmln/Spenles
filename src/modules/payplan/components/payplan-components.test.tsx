@@ -188,6 +188,7 @@ describe("PayplanDetail", () => {
     expect(screen.getByText("Emergency Fund")).toBeInTheDocument();
     expect(screen.getByText("25 Nov - 24 Dec")).toBeInTheDocument();
     expect(screen.getByLabelText("Primary salary")).toBeInTheDocument();
+    expect(screen.getByLabelText("Primary salary")).toHaveTextContent("− Rp 500.000");
     expect(screen.getByLabelText("Slip summary")).toBeInTheDocument();
     expect(screen.getByText("Expense · Over budget")).toBeInTheDocument();
     expect(screen.getByText("Saving · Depleted")).toBeInTheDocument();

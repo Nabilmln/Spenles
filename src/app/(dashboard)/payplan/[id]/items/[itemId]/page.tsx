@@ -54,51 +54,58 @@ export default async function PayplanItemTransactionsPage({
         </p>
       </div>
 
-      <section
-        aria-label="Category spending overview"
-        className="grid gap-[.85rem] rounded-[1.3rem] border border-border bg-surface p-[1.05rem]"
-      >
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[.75rem] font-medium text-muted">Spent</span>
-          <span className="shrink-0 text-[.74rem] font-medium text-muted tabular-nums">
-            {formatCompactRange(data.slip.paydayDate, data.slip.effectiveEndDate)}
-          </span>
-        </div>
+      <div className="grid gap-[.35rem]">
+        <section
+          aria-label="Category spending overview"
+          className="grid gap-[.85rem] rounded-[1.3rem] border border-border bg-surface p-[1.05rem]"
+        >
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[.75rem] font-medium text-muted">Spent</span>
+            <span className="shrink-0 text-[.74rem] font-medium text-muted tabular-nums">
+              {formatCompactRange(data.slip.paydayDate, data.slip.effectiveEndDate)}
+            </span>
+          </div>
 
-        <strong className="min-w-0 text-center text-[1.28rem] font-semibold tracking-[-.03em] text-amount tabular-nums [overflow-wrap:anywhere]">
-          {formatIdr(data.item.spentAmount)}
-        </strong>
-
-        <PayplanProgressBar
-          progress={progress}
-          ariaLabel={`${data.item.name} remaining budget`}
-          ariaValueText={`${formatBps(remainingPct)} left`}
-        />
-      </section>
-
-      <section
-        aria-label="Category summary"
-        className="grid grid-cols-2 gap-[.35rem]"
-      >
-        <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
-          <p className="m-0 text-[.69rem] font-medium text-muted">Budget</p>
-          <strong className="text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] text-foreground tabular-nums [overflow-wrap:anywhere]">
-            {formatIdr(data.item.allocatedAmount)}
-          </strong>
-        </article>
-
-        <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
-          <p className="m-0 text-[.69rem] font-medium text-muted">Remaining</p>
           <strong
             className={cn(
-              "text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] tabular-nums [overflow-wrap:anywhere]",
-              remainingBig < 0n ? "text-[#bd3838]" : "text-foreground",
+              "min-w-0 text-center text-[1.28rem] font-semibold tracking-[-.03em] tabular-nums [overflow-wrap:anywhere]",
+              remainingBig < 0n ? "text-[#bd3838]" : "text-amount",
             )}
           >
-            {formatSignedIdr(data.item.remainingAmount)}
+            {formatIdr(data.item.spentAmount)}
           </strong>
-        </article>
-      </section>
+
+          <PayplanProgressBar
+            progress={progress}
+            ariaLabel={`${data.item.name} remaining budget`}
+            ariaValueText={`${formatBps(remainingPct)} left`}
+          />
+        </section>
+
+        <section
+          aria-label="Category summary"
+          className="grid grid-cols-2 gap-[.35rem]"
+        >
+          <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
+            <p className="m-0 text-[.69rem] font-medium text-muted">Budget</p>
+            <strong className="text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] text-foreground tabular-nums [overflow-wrap:anywhere]">
+              {formatIdr(data.item.allocatedAmount)}
+            </strong>
+          </article>
+
+          <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
+            <p className="m-0 text-[.69rem] font-medium text-muted">Remaining</p>
+            <strong
+              className={cn(
+                "text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] tabular-nums [overflow-wrap:anywhere]",
+                remainingBig < 0n ? "text-[#bd3838]" : "text-foreground",
+              )}
+            >
+              {formatSignedIdr(data.item.remainingAmount)}
+            </strong>
+          </article>
+        </section>
+      </div>
 
       {data.transactions.length === 0 ? (
         <EmptyState
