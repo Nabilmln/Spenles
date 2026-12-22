@@ -78,19 +78,12 @@ export default async function PayplanItemTransactionsPage({
 
       <section
         aria-label="Category summary"
-        className="grid grid-cols-3 gap-[.35rem]"
+        className="grid grid-cols-2 gap-[.35rem]"
       >
         <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
           <p className="m-0 text-[.69rem] font-medium text-muted">Budget</p>
           <strong className="text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] text-foreground tabular-nums [overflow-wrap:anywhere]">
             {formatIdr(data.item.allocatedAmount)}
-          </strong>
-        </article>
-
-        <article className="grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-1 rounded-[1.15rem] border border-border bg-surface px-1.5 py-2.5 text-center">
-          <p className="m-0 text-[.69rem] font-medium text-muted">Spent</p>
-          <strong className="text-[clamp(.7rem,2.7vw,.85rem)] font-semibold leading-[1.2] tracking-[-.02em] text-amount tabular-nums [overflow-wrap:anywhere]">
-            {formatIdr(data.item.spentAmount)}
           </strong>
         </article>
 
