@@ -16,7 +16,7 @@ export default function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/(dashboard|transactions|accounts|budgets|categories|reports|split-bills|transfers)/:path*",
+      source: "/(dashboard|transactions|accounts|budgets|categories|reports|split-bills|transfers|payplan)/:path*",
       missing: [{ type: "header", key: "next-action" }],
     },
   ],
