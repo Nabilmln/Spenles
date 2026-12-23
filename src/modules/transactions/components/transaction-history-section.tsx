@@ -176,11 +176,10 @@ export function TransactionHistorySection({
         </div>
       ) : (
         <EmptyState
-          title={filters.q || filters.type || (filters.category?.length ?? 0) > 0 || filters.account ? "No transactions found" : "No transactions yet"}
-          description={
+          message={
             filters.q || filters.type || (filters.category?.length ?? 0) > 0 || filters.account
-              ? "Try another search keyword or change your filter."
-              : "Start adding your first transaction to see your financial activity here."
+              ? "No matching records found."
+              : "Nothing to show here yet."
           }
         />
       )}

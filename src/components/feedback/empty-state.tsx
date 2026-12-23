@@ -1,40 +1,75 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { emptyActionClass, emptyIconClass, emptyStateClass } from "../ui/styles";
+import { emptyActionClass, emptyIconClass } from "../ui/styles";
 
 export function EmptyState({
-  title = "No financial activity yet",
-  description = "Start by recording your first income or expense.",
+  message,
+  title,
+  description,
   icon,
   action,
   className,
 }: {
+  message?: string;
   title?: string;
   description?: string;
   icon?: ReactNode;
   action?: ReactNode;
   className?: string;
 }) {
+  const singleMessage =
+    message ??
+    (title && !description
+      ? title
+      : !title && description
+        ? description
+        : !title && !description
+          ? "Nothing to show here yet."
+          : null);
+
   return (
-    <div className={cn(emptyStateClass, className)}>
+    <div
+      className={cn(
+        "flex flex-col items-center justify-center gap-2.5 py-7 text-center",
+        className,
+      )}
+    >
       {icon ? (
         <span className={emptyIconClass}>{icon}</span>
       ) : (
         <Image
-          src="/illustrations/empty-state-mascot.jpg"
+          src="/illustrations/empty-state-mascot.png"
           alt=""
           aria-hidden="true"
-          width={72}
-          height={72}
-          className="size-[4.25rem] shrink-0 rounded-[1rem] border border-border bg-surface object-cover"
+          width={160}
+          height={160}
+          className="size-[9.5rem] shrink-0 object-contain"
         />
       )}
-      <div className="min-w-0">
-        <h2 className="mb-[.3rem] text-base">{title}</h2>
-        <p className="m-0 text-[.9rem] text-muted">{description}</p>
-        {action ? <div className={emptyActionClass}>{action}</div> : null}
-      </div>
+
+      {singleMessage ? (
+        <p className="m-0 max-w-[18rem] text-[.82rem] font-normal leading-relaxed text-muted">
+          {singleMessage}
+        </p>
+      ) : (
+        <div className="grid justify-items-center gap-1">
+          {title ? (
+            <p className="m-0 max-w-[18rem] text-[.84rem] font-normal text-foreground">
+              {title}
+            </p>
+          ) : null}
+          {description ? (
+            <p className="m-0 max-w-[18rem] text-[.8rem] font-normal leading-relaxed text-muted">
+              {description}
+            </p>
+          ) : null}
+        </div>
+      )}
+
+      {action ? (
+        <div className={cn(emptyActionClass, "max-w-[16rem]")}>{action}</div>
+      ) : null}
     </div>
   );
 }

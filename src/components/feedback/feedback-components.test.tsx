@@ -4,13 +4,17 @@ import { EmptyState } from "./empty-state";
 import { ContentSkeleton } from "./content-skeleton";
 
 describe("foundational feedback components", () => {
-  it("renders an honest Phase 01 empty state", () => {
+  it("renders a cardless centered mascot empty state with a short non-bold message", () => {
     const { container } = render(<EmptyState />);
-    expect(screen.getByRole("heading", { name: "No financial activity yet" })).toBeInTheDocument();
-    expect(container.querySelector("img")).toHaveAttribute(
+    const img = container.querySelector("img");
+    expect(img).toHaveAttribute(
       "src",
-      expect.stringContaining("empty-state-mascot"),
+      expect.stringContaining("empty-state-mascot.png"),
     );
+    expect(screen.getByText("Nothing to show here yet.")).toHaveClass(
+      "font-normal",
+    );
+    expect(container.firstElementChild).not.toHaveClass("border-dashed");
     expect(screen.queryByText(/Rp\s?\d/)).not.toBeInTheDocument();
   });
 
@@ -18,15 +22,13 @@ describe("foundational feedback components", () => {
     render(
       <EmptyState
         title="No Split Bill history yet"
-        description="Buat Split Bill pertamamu."
-        action={<button type="button">Buat Split Bill</button>}
+        description="Create your first split bill."
+        action={<button type="button">Create Split Bill</button>}
       />,
     );
+    expect(screen.getByText("No Split Bill history yet")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "No Split Bill history yet" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Buat Split Bill" }),
+      screen.getByRole("button", { name: "Create Split Bill" }),
     ).toBeInTheDocument();
   });
 
