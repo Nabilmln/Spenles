@@ -8,13 +8,16 @@ import {
   splitBillIdSchema,
   splitBillRevisionSchema,
 } from "../schemas/split-bill";
-import { calculateSplitBill, SplitBillCalculationError } from "../services/calculator";
+import { calculateSplitBill } from "../services/calculator";
+import {
+  calculationMessage,
+  preparedCalculationInput,
+} from "../services/action-helpers";
 import {
   createOwnedSplitBillDraft,
   deleteOwnedSplitBillDraft,
   prepareSplitBillDraft,
   replaceOwnedSplitBillDraft,
-  type PreparedSplitBillDraft,
 } from "../services/draft-mutations";
 import { finalizeOwnedSplitBill } from "../services/finalization";
 
@@ -25,40 +28,6 @@ export type MakeBillActionState = {
   revision?: number;
   finalizedId?: string;
 };
-
-function preparedCalculationInput(input: PreparedSplitBillDraft) {
-  return {
-    discountMode: input.discountMode,
-    fixedDiscountAmount: input.fixedDiscountAmount,
-    discountBps: input.discountBps,
-    billTaxMode: input.billTaxMode,
-    fixedBillTaxAmount: input.fixedBillTaxAmount,
-    billTaxBps: input.billTaxBps,
-    serviceChargeBps: input.serviceChargeBps,
-    participants: input.participants,
-    items: input.items.map((item) => ({
-      ...item,
-      assignments: input.assignments
-        .filter((assignment) => assignment.itemId === item.id)
-        .map((assignment) => ({
-          id: assignment.id,
-          participantId: assignment.participantId,
-        })),
-    })),
-  };
-}
-
-function calculationMessage(error: unknown) {
-  if (error instanceof SplitBillCalculationError) return error.message;
-  const detail =
-    typeof (error as { cause?: { message?: string } }).cause?.message ===
-    "string"
-      ? (error as { cause: { message: string } }).cause.message
-      : error instanceof Error && error.message
-        ? error.message
-        : "unknown error";
-  return `The bill could not be processed: ${detail}`;
-}
 
 export async function saveSplitBillDraftAction(
   _state: MakeBillActionState,
