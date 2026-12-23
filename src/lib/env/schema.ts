@@ -6,6 +6,8 @@ export const serverEnvSchema = z.object({
   }),
   NEON_AUTH_BASE_URL: z.url(),
   NEON_AUTH_COOKIE_SECRET: z.string().min(32),
+  APP_URL: z.url().optional(),
+  NEXT_PUBLIC_APP_URL: z.url().optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
