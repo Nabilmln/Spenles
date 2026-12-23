@@ -1,10 +1,11 @@
 import "server-only";
 
-import { sql } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import type { Database } from "@/db/types";
+import { accounts, categories, transactions } from "@/db/schema";
 import type { TransactionFilters } from "../schemas/transaction-filters";
-import { dateInterval } from "./transaction-search";
+import { categoryJoin, conditions } from "./transaction-search";
 
 export type TransactionHistoryRow = {
   id: string;
@@ -19,23 +20,6 @@ export type TransactionHistoryRow = {
   destinationAccountName: string | null;
 };
 
-type RawHistoryRow = {
-  id: string;
-  type: "income" | "expense";
-  amount: string;
-  at: Date;
-  note: string | null;
-  category_name: string;
-  category_id: string | null;
-  category_icon: string | null;
-};
-
-function intervalClause(filters: TransactionFilters) {
-  const interval = dateInterval(filters);
-  if (!interval) return "";
-  return `t.transaction_at >= '${interval.start.toISOString()}' and t.transaction_at < '${interval.end.toISOString()}'`;
-}
-
 export async function listTransactionHistory(
   userId: string,
   filters: TransactionFilters,
@@ -44,66 +28,54 @@ export async function listTransactionHistory(
   const page = Math.max(filters.page, 1);
   const pageSize = filters.pageSize;
   const offset = (page - 1) * pageSize;
+  const where = and(...conditions(userId, filters));
 
-  const conditions: string[] = [
-    "t.deleted_at is null",
-  ];
-  if (filters.type) conditions.push(`t.type = '${filters.type}'`);
-  if (filters.category?.length) {
-    const ids = filters.category.map((item) => `'${item}'`).join(", ");
-    conditions.push(`t.category_id in (${ids})`);
-  }
-  if (filters.account) conditions.push(`t.account_id = '${filters.account}'`);
-  if (filters.q) {
-    const literal = filters.q.replace(/[\\%_]/gu, "\\$&");
-    conditions.push(`(t.note ilike '%${literal}%' or c.name ilike '%${literal}%')`);
-  }
-  conditions.push(intervalClause(filters));
-  const txWhere = conditions.filter(Boolean).join(" and ");
-
-  const [result, txCount] = await Promise.all([
+  const [rawRows, countRows] = await Promise.all([
     database
-      .execute<RawHistoryRow>(sql`
-        select
-          t.id,
-          t.type::text as type,
-          t.amount::text as amount,
-          t.transaction_at as at,
-          t.note,
-          c.name as category_name,
-          c.id::text as category_id,
-          c.icon::text as category_icon
-        from transactions t
-        inner join categories c on c.id = t.category_id and c.user_id = ${userId}
-        inner join accounts a on a.id = t.account_id and a.user_id = ${userId}
-        where t.user_id = ${userId} and ${sql.raw(txWhere)}
-        order by t.transaction_at desc, t.id desc
-        limit ${pageSize}
-        offset ${offset}
-      `),
+      .select({
+        id: transactions.id,
+        type: transactions.type,
+        amount: transactions.amount,
+        transactionAt: transactions.transactionAt,
+        note: transactions.note,
+        categoryName: categories.name,
+        categoryId: categories.id,
+        categoryIcon: categories.icon,
+      })
+      .from(transactions)
+      .innerJoin(categories, categoryJoin(userId))
+      .innerJoin(
+        accounts,
+        and(
+          eq(accounts.id, transactions.accountId),
+          eq(accounts.userId, userId),
+        ),
+      )
+      .where(where)
+      .orderBy(desc(transactions.transactionAt), desc(transactions.id))
+      .limit(pageSize)
+      .offset(offset),
     database
-      .execute<{ count: string }>(sql`
-        select count(*)::text as count
-        from transactions t
-        inner join categories c on c.id = t.category_id and c.user_id = ${userId}
-        where t.user_id = ${userId} and ${sql.raw(txWhere)}
-      `),
+      .select({ value: count() })
+      .from(transactions)
+      .innerJoin(categories, categoryJoin(userId))
+      .where(where),
   ]);
 
-  const rows = result.rows.map((row) => ({
+  const rows: TransactionHistoryRow[] = rawRows.map((row) => ({
     id: row.id,
     type: row.type,
-    amount: row.amount,
-    transactionAt: new Date(row.at),
+    amount: row.amount.toString(),
+    transactionAt: new Date(row.transactionAt),
     note: row.note,
-    categoryName: row.category_name,
-    categoryId: row.category_id,
-    categoryIcon: row.category_icon,
+    categoryName: row.categoryName,
+    categoryId: row.categoryId,
+    categoryIcon: row.categoryIcon,
     sourceAccountName: null,
     destinationAccountName: null,
   }));
 
-  const total = Number(txCount.rows[0]?.count ?? "0");
+  const total = Number(countRows[0]?.value ?? 0);
 
   return {
     rows,
