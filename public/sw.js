@@ -3,7 +3,7 @@
  * server-rendered, authenticated pages always fetch fresh data. Requests from
  * browser extensions (e.g. chrome-extension://) are never touched. */
 
-const RUNTIME_CACHE = "spenles-runtime-v3";
+const RUNTIME_CACHE = "spenles-runtime-v4";
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -42,15 +42,22 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       const cache = await caches.open(RUNTIME_CACHE);
       const cached = await cache.match(request).catch(() => undefined);
-      const network = await fetch(request)
-        .then((response) => {
+
+      const networkPromise = fetch(request)
+        .then(async (response) => {
           if (response.ok) {
-            cache.put(request, response.clone()).catch(() => {});
+            await cache.put(request, response.clone()).catch(() => {});
           }
           return response;
         })
         .catch(() => undefined);
-      return cached || network || Response.error();
+
+      if (cached) {
+        event.waitUntil(networkPromise);
+        return cached;
+      }
+
+      return (await networkPromise) || Response.error();
     })(),
   );
 });
