@@ -76,6 +76,15 @@ export async function loadMoreTransactionsAction(
   };
 }
 
+function invalidateTransactions() {
+  revalidatePath("/transactions");
+  revalidatePath("/accounts");
+  revalidatePath("/budgets");
+  revalidatePath("/payplan");
+  revalidatePath("/reports");
+  revalidatePath("/dashboard");
+}
+
 function input(formData: FormData) {
   return {
     type: formData.get("type"),
@@ -85,6 +94,44 @@ function input(formData: FormData) {
     transactionAt: formData.get("transactionAt"),
     note: formData.get("note") ?? "",
   };
+}
+
+async function applyTransactionEdit(
+  userId: string,
+  formData: FormData,
+  options: { requireExisting: boolean; errorFallback: string },
+): Promise<string | null> {
+  const id = transactionIdSchema.safeParse(formData.get("id"));
+  const parsed = transactionSchema.safeParse(input(formData));
+  if (!id.success || !parsed.success) {
+    return parsed.success ? "Transaction not found." : (parsed.error.issues[0]?.message ?? "Invalid transaction.");
+  }
+  const existing = await getTransaction(userId, id.data);
+  if (options.requireExisting && !existing) {
+    return "Transaction not found.";
+  }
+  const transactionAt = preserveOrAttachNow(
+    parsed.data.transactionAt,
+    existing?.transactionAt,
+  );
+  if (!transactionAt) return "Invalid transaction date.";
+  try {
+    const updated = await updateOwnedTransaction(db, userId, id.data, {
+      type: parsed.data.type,
+      amount: BigInt(parsed.data.amount),
+      accountId: parsed.data.accountId,
+      categoryId: parsed.data.categoryId,
+      transactionAt,
+      note: parsed.data.note,
+    });
+    if (!updated) {
+      return options.errorFallback;
+    }
+  } catch {
+    return "Transaction could not be updated.";
+  }
+  invalidateTransactions();
+  return null;
 }
 
 export async function createTransactionAction(
@@ -111,11 +158,7 @@ export async function createTransactionAction(
   } catch {
     return { error: "Transaction could not be saved." };
   }
-  revalidatePath("/transactions");
-  revalidatePath("/accounts");
-  revalidatePath("/budgets");
-  revalidatePath("/payplan");
-  revalidatePath("/dashboard");
+  invalidateTransactions();
   return {
     success: parsed.data.type === "income" ? "Income recorded." : "Expense recorded.",
     redirectTo: "/transactions",
@@ -127,34 +170,11 @@ export async function updateTransactionAction(
   formData: FormData,
 ): Promise<TransactionActionState> {
   const user = await requireSessionUser();
-  const id = transactionIdSchema.safeParse(formData.get("id"));
-  const parsed = transactionSchema.safeParse(input(formData));
-  if (!id.success || !parsed.success) {
-    return { error: parsed.success ? "Transaction not found." : parsed.error.issues[0]?.message };
-  }
-  const existing = await getTransaction(user.id, id.data);
-  const transactionAt = preserveOrAttachNow(parsed.data.transactionAt, existing?.transactionAt);
-  if (!transactionAt) return { error: "Invalid transaction date." };
-  try {
-    const updated = await updateOwnedTransaction(db, user.id, id.data, {
-      type: parsed.data.type,
-      amount: BigInt(parsed.data.amount),
-      accountId: parsed.data.accountId,
-      categoryId: parsed.data.categoryId,
-      transactionAt,
-      note: parsed.data.note,
-    });
-    if (!updated) {
-      return { error: "Transaction not found or the selections are no longer available." };
-    }
-  } catch {
-    return { error: "Transaction could not be updated." };
-  }
-  revalidatePath("/transactions");
-  revalidatePath("/accounts");
-  revalidatePath("/budgets");
-  revalidatePath("/payplan");
-  revalidatePath("/dashboard");
+  const error = await applyTransactionEdit(user.id, formData, {
+    requireExisting: false,
+    errorFallback: "Transaction not found or the selections are no longer available.",
+  });
+  if (error) return { error };
   return { success: "Transaction updated.", redirectTo: "/transactions" };
 }
 
@@ -164,11 +184,7 @@ export async function deleteTransactionAction(formData: FormData) {
   if (!id.success) return;
   const deleted = await softDeleteOwnedTransaction(db, user.id, id.data);
   if (!deleted) return;
-  revalidatePath("/transactions");
-  revalidatePath("/accounts");
-  revalidatePath("/budgets");
-  revalidatePath("/payplan");
-  revalidatePath("/dashboard");
+  invalidateTransactions();
 }
 
 export type TransactionEditState = { error?: string; success?: string };
@@ -178,35 +194,11 @@ export async function editTransactionFromHistoryAction(
   formData: FormData,
 ): Promise<TransactionEditState> {
   const user = await requireSessionUser();
-  const id = transactionIdSchema.safeParse(formData.get("id"));
-  const parsed = transactionSchema.safeParse(input(formData));
-  if (!id.success || !parsed.success) {
-    return { error: parsed.success ? "Transaction not found." : parsed.error.issues[0]?.message };
-  }
-  const existing = await getTransaction(user.id, id.data);
-  if (!existing) return { error: "Transaction not found." };
-  const transactionAt = preserveOrAttachNow(parsed.data.transactionAt, existing.transactionAt);
-  if (!transactionAt) return { error: "Invalid transaction date." };
-  try {
-    const updated = await updateOwnedTransaction(db, user.id, id.data, {
-      type: parsed.data.type,
-      amount: BigInt(parsed.data.amount),
-      accountId: parsed.data.accountId,
-      categoryId: parsed.data.categoryId,
-      transactionAt,
-      note: parsed.data.note,
-    });
-    if (!updated) {
-      return { error: "Transaction not found or the selections are no longer available." };
-    }
-  } catch {
-    return { error: "Transaction could not be updated." };
-  }
-  revalidatePath("/transactions");
-  revalidatePath("/accounts");
-  revalidatePath("/budgets");
-  revalidatePath("/payplan");
-  revalidatePath("/dashboard");
+  const error = await applyTransactionEdit(user.id, formData, {
+    requireExisting: true,
+    errorFallback: "Transaction not found or the selections are no longer available.",
+  });
+  if (error) return { error };
   return { success: "Transaction updated successfully." };
 }
 
@@ -223,11 +215,7 @@ export async function deleteTransactionFromHistoryAction(
   } catch {
     return { error: "Transaction could not be deleted." };
   }
-  revalidatePath("/transactions");
-  revalidatePath("/accounts");
-  revalidatePath("/budgets");
-  revalidatePath("/payplan");
-  revalidatePath("/dashboard");
+  invalidateTransactions();
   return { success: "Transaction deleted successfully." };
 }
 
@@ -243,10 +231,6 @@ export async function deleteTransactionHistoryByIdAction(
   } catch {
     return { ok: false };
   }
-  revalidatePath("/transactions");
-  revalidatePath("/accounts");
-  revalidatePath("/budgets");
-  revalidatePath("/payplan");
-  revalidatePath("/dashboard");
+  invalidateTransactions();
   return { ok: true };
 }
