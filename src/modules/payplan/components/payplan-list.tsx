@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Copy, MoreHorizontal, Pencil, Plus, Trash2, WalletCards } from "lucide-react";
+import { EmptyState } from "@/components/feedback/empty-state";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
@@ -64,6 +65,10 @@ export function PayplanList({
         totalIncome={data.totals.totalIncome}
         totalRemaining={data.totals.totalRemaining}
       />
+
+      {data.slips.length === 0 ? (
+        <EmptyState message="No payday slips yet." />
+      ) : null}
 
       <ol className="m-0 grid list-none gap-[.9rem] p-0">
         {data.slips.map((slip) => {

@@ -18,6 +18,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { EmptyState } from "@/components/feedback/empty-state";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -435,6 +436,10 @@ export function PayplanDetail({
           </strong>
         </span>
       </div>
+
+      {orderedItems.length === 0 ? (
+        <EmptyState message="No category budgets added to this slip yet." />
+      ) : null}
 
       <ol className="m-0 grid list-none gap-[.85rem] p-0">
         {orderedItems.map((item, index) => {

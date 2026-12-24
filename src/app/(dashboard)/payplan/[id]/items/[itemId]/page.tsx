@@ -108,7 +108,9 @@ export default async function PayplanItemTransactionsPage({
       </div>
 
       {data.transactions.length === 0 ? (
-        <EmptyState message="Nothing to show here yet." />
+        <EmptyState
+          message={`No ${data.item.name} transactions in this payday yet.`}
+        />
       ) : (
         <div className="grid gap-[.75rem]">
           {data.transactions.map((tx) => (

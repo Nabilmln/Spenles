@@ -178,8 +178,8 @@ export function TransactionHistorySection({
         <EmptyState
           message={
             filters.q || filters.type || (filters.category?.length ?? 0) > 0 || filters.account
-              ? "No matching records found."
-              : "Nothing to show here yet."
+              ? "No transactions match your search or filters."
+              : "No transaction history yet."
           }
         />
       )}

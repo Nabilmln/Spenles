@@ -178,6 +178,17 @@ describe("PayplanList", () => {
     expect(screen.getByRole("button", { name: "Edit slip" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete slip" })).toBeInTheDocument();
   });
+
+  it("shows a tailored empty message when there are no slips yet", () => {
+    render(
+      <PayplanList
+        data={{ totals: { totalIncome: "0", totalRemaining: "0" }, slips: [] }}
+        categories={categories}
+      />,
+    );
+    expect(screen.getByText("No payday slips yet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add PayPlan slip" })).toBeInTheDocument();
+  });
 });
 
 describe("PayplanDetail", () => {
@@ -292,5 +303,20 @@ describe("PayplanDetail", () => {
     expect(remainingOutput).toHaveTextContent("Remaining budget: Rp 3.500.000");
     fireEvent.keyDown(window, { key: "Enter" });
     expect(screen.getByRole("button", { name: /Rp\s*500\.000/i })).toBeInTheDocument();
+  });
+
+  it("shows a tailored empty message when a slip has no categories yet", () => {
+    render(
+      <PayplanDetail
+        slip={{ ...partialSlip, items: [] }}
+        categories={categories}
+      />,
+    );
+    expect(
+      screen.getByText("No category budgets added to this slip yet."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add category budget" }),
+    ).toBeInTheDocument();
   });
 });
