@@ -295,15 +295,15 @@ export async function getReportCategoryBreakdown(
     interval,
     type,
   };
-  const categories = await getCategories(userId, filters, database);
-  const total =
+  const [categories, resolvedTotal] = await Promise.all([
+    getCategories(userId, filters, database),
     totalIdr !== undefined
-      ? BigInt(totalIdr)
-      : BigInt(
-          (
-            await getTotals(userId, filters, database)
-          )[type === "income" ? "incomeIdr" : "expenseIdr"],
-        );
+      ? Promise.resolve(totalIdr)
+      : getTotals(userId, filters, database).then(
+          (totals) => totals[type === "income" ? "incomeIdr" : "expenseIdr"],
+        ),
+  ]);
+  const total = BigInt(resolvedTotal);
   return {
     type,
     totalIdr: total.toString(),
