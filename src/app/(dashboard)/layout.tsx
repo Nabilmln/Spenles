@@ -7,14 +7,12 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireSessionUser();
-  const displayName = user.name || user.email || "Pengguna Spenles";
-  await ensureUserFoundation({ id: user.id, name: displayName });
-
   let profile = await getProfile(user.id);
+
   if (!profile) {
-    // Re-provision and read again once. getProfile is React-cached per request,
-    // so the retry uses a fresh uncached read to cover transient write/read
-    // skew on the serverless HTTP driver before failing loudly.
+    // Provision the user's foundation on first entry or if setup was
+    // incomplete, then re-read uncached to avoid React request-cache staleness.
+    const displayName = user.name || user.email || "Spenles User";
     await ensureUserFoundation({ id: user.id, name: displayName });
     profile = await getProfileFresh(user.id);
   }
