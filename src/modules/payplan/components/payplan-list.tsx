@@ -3,27 +3,20 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, MoreHorizontal, Pencil, Plus, Trash2, WalletCards } from "lucide-react";
+import { Copy, MoreHorizontal, Plus, Pencil, Trash2, WalletCards } from "lucide-react";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
-import { formatRangeLong } from "@/lib/dates/format-id";
 import { formatIdr } from "@/lib/money/format-idr";
 import { cn } from "@/lib/utils";
 import type { BudgetCategoryOption } from "@/modules/budgets/components/budget-picker-sheets";
 import { deletePayplanAction } from "../actions/payplan-actions";
 import type { PayplanListData, PayplanSlipRow } from "../queries/payplans";
-import { formatBps, formatSignedIdr } from "./payplan-format";
+import { formatBps, formatCompactRange, formatSignedIdr } from "./payplan-format";
 import { PayplanProgressBar } from "./payplan-progress-bar";
 import { PayplanSlipSheet, type PayplanSlipSheetMode } from "./payplan-slip-sheet";
 import { PayplanSummaryCard } from "./payplan-summary-card";
-
-const statusLabel = {
-  safe: "On track",
-  warning: "Near salary",
-  exceeded: "Over salary",
-};
 
 const actionRowClass =
   "flex min-h-[3.1rem] w-full cursor-pointer items-center gap-[.85rem] rounded-[1.12rem] border-0 bg-surface-subtle px-[.95rem] py-[.75rem] text-left text-[.92rem] font-medium text-foreground transition-colors hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-600";
@@ -94,7 +87,7 @@ export function PayplanList({
                         {slip.title}
                       </h2>
                       <p className="m-0 mt-[.2rem] text-[.72rem] text-muted">
-                        {formatRangeLong(slip.paydayDate, slip.effectiveEndDate)}
+                        {formatCompactRange(slip.paydayDate, slip.effectiveEndDate)}
                       </p>
                     </div>
                   </Link>
@@ -111,37 +104,20 @@ export function PayplanList({
 
                 <Link
                   href={`/payplan/${slip.id}`}
-                  className="grid gap-[.85rem] rounded-[.75rem] focus-visible:outline-2 focus-visible:outline-primary-600"
+                  className="grid gap-[.7rem] rounded-[.75rem] focus-visible:outline-2 focus-visible:outline-primary-600"
                 >
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 tabular-nums">
+                  <div className="flex flex-wrap items-baseline justify-end gap-x-[.3rem] gap-y-[.15rem] text-[.82rem] tabular-nums">
                     <span
                       className={cn(
-                        "text-[.74rem] font-medium",
-                        slip.status === "exceeded"
-                          ? "text-[#bd3838]"
-                          : slip.status === "warning"
-                            ? "text-[#97600c]"
-                            : "text-muted",
+                        "font-semibold",
+                        isOver ? "text-[#bd3838]" : "text-amount",
                       )}
                     >
-                      {statusLabel[slip.status]}
+                      {formatSignedIdr(slip.remainingSalary)}
                     </span>
-                    <div className="flex flex-wrap items-baseline justify-end gap-x-[.3rem] gap-y-[.15rem] text-[.79rem]">
-                      <span
-                        className={cn(
-                          "font-semibold",
-                          isOver ? "text-[#bd3838]" : "text-amount",
-                        )}
-                      >
-                        {formatSignedIdr(slip.remainingSalary)}
-                      </span>
-                      <span className="text-muted">
-                        / {formatIdr(slip.salaryAmount)}
-                      </span>
-                      <span className="ml-1 text-muted">
-                        {formatBps(remainingPct)} left
-                      </span>
-                    </div>
+                    <span className="text-muted">
+                      / {formatIdr(slip.salaryAmount)}
+                    </span>
                   </div>
 
                   <PayplanProgressBar
@@ -149,15 +125,6 @@ export function PayplanList({
                     ariaLabel={`Remaining salary progress for ${slip.title}`}
                     ariaValueText={`${formatBps(remainingPct)} left`}
                   />
-
-                  <div className="flex items-center justify-between gap-2 text-[.75rem] tabular-nums">
-                    <span className="text-muted">
-                      {slip.expenseCount} expense · {slip.savingCount} saving
-                    </span>
-                    <span className="text-muted">
-                      Spent: {formatIdr(slip.totalSpent)}
-                    </span>
-                  </div>
                 </Link>
               </article>
             </li>

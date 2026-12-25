@@ -147,7 +147,11 @@ describe("PayplanList", () => {
     expect(screen.getByText("Rp 10.000.000")).toBeInTheDocument();
     expect(screen.getAllByText("− Rp 500.000").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("December Payday")).toBeInTheDocument();
-    expect(screen.getByText("Over salary")).toBeInTheDocument();
+    expect(screen.getByText("25 Nov - 24 Dec")).toBeInTheDocument();
+    expect(screen.queryByText("Over salary")).not.toBeInTheDocument();
+    expect(screen.queryByText(/0%\s*left/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Spent:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/expense ·/i)).not.toBeInTheDocument();
 
     const bar = screen.getByRole("progressbar", {
       name: "Remaining salary progress for December Payday",
