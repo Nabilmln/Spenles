@@ -19,7 +19,7 @@ export function MobileBalanceCard({
     <section aria-label="Balance" className="mx-auto w-full max-w-[30rem] overflow-hidden">
       <div className="relative aspect-[3/2] w-full text-white">
         <Image
-          src="/illustrations/cardholder-graphic-visa.png"
+          src="/illustrations/cardholder-graphic-visa.webp"
           alt=""
           aria-hidden="true"
           fill

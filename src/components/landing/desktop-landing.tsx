@@ -66,7 +66,7 @@ export function DesktopLanding() {
           <div className="relative mt-14 h-[clamp(400px,44vw,545px)] overflow-hidden max-[980px]:mt-12 max-[720px]:h-[340px]">
             <Image
               className={`${styles.heroPhonesImage} mx-auto block h-auto w-[min(100%,1080px)]`}
-              src="/illustrations/landing-phones-v2.png"
+              src="/illustrations/landing-phones-v2.webp"
               alt="Spenles transactions, home, and split bill screens on three phones"
               width={1536}
               height={1024}
@@ -168,7 +168,7 @@ export function DesktopLanding() {
               </div>
               <figure className={styles.splitPhone} data-feature-motion="rise" data-motion-step="1">
                 <Image
-                  src="/illustrations/split-bill-phone.png"
+                  src="/illustrations/split-bill-phone.webp"
                   alt="Spenles Split Bill Result on a phone, showing each person's share of a burger bill"
                   width={1024}
                   height={1536}
@@ -308,7 +308,7 @@ export function DesktopLanding() {
           </div>
           <Image
             className={styles.insightMockup}
-            src="/illustrations/report-phone-right-hand-wide.png"
+            src="/illustrations/report-phone-right-hand-wide.webp"
             alt="Spenles Reports screen on a phone held in a right hand"
             width={1469}
             height={1071}
