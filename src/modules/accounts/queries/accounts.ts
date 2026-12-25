@@ -67,6 +67,31 @@ export async function listOwnedAccounts(
   database: Database = db,
 ) {
   const result = await database.execute<RawAccountRow>(sql`
+    with tx_totals as (
+      select
+        account_id,
+        sum(case when type = 'income' then amount else -amount end) as net
+      from transactions
+      where user_id = ${userId}
+        and deleted_at is null
+      group by account_id
+    ),
+    transfer_in as (
+      select
+        destination_account_id as account_id,
+        sum(amount) as total
+      from transfers
+      where user_id = ${userId}
+      group by destination_account_id
+    ),
+    transfer_out as (
+      select
+        source_account_id as account_id,
+        sum(amount) as total
+      from transfers
+      where user_id = ${userId}
+      group by source_account_id
+    )
     select
       account.id,
       account.name,
@@ -74,8 +99,16 @@ export async function listOwnedAccounts(
       account.status,
       account.system_key,
       account.opening_balance::text,
-      ${balanceExpression}::text as balance
+      (
+        account.opening_balance
+        + coalesce(tx_totals.net, 0)
+        + coalesce(transfer_in.total, 0)
+        - coalesce(transfer_out.total, 0)
+      )::text as balance
     from accounts as account
+    left join tx_totals on tx_totals.account_id = account.id
+    left join transfer_in on transfer_in.account_id = account.id
+    left join transfer_out on transfer_out.account_id = account.id
     where account.user_id = ${userId}
     order by
       lower(account.name),

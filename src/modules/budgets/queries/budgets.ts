@@ -160,6 +160,46 @@ export async function listOwnedBudgets(
   const today = todayJakartaDate();
   const windows = computeWindows(today);
   const result = await database.execute<RawBudget>(sql`
+    with monthly_usage as (
+      select
+        transaction.category_id,
+        sum(transaction.amount) as usage
+      from transactions as transaction
+      where transaction.user_id = ${userId}
+        and transaction.type = 'expense'
+        and transaction.deleted_at is null
+        and transaction.transaction_at >= ${windows.monthStart}::timestamp at time zone 'Asia/Jakarta'
+        and transaction.transaction_at < ${windows.monthEndExclusive}::timestamp at time zone 'Asia/Jakarta'
+      group by transaction.category_id
+    ),
+    weekly_usage as (
+      select
+        transaction.category_id,
+        sum(transaction.amount) as usage
+      from transactions as transaction
+      where transaction.user_id = ${userId}
+        and transaction.type = 'expense'
+        and transaction.deleted_at is null
+        and transaction.transaction_at >= ${windows.weekStart}::timestamp at time zone 'Asia/Jakarta'
+        and transaction.transaction_at < ${windows.weekEndExclusive}::timestamp at time zone 'Asia/Jakarta'
+      group by transaction.category_id
+    ),
+    custom_usage as (
+      select
+        budget.id as budget_id,
+        coalesce(sum(transaction.amount), 0) as usage
+      from budgets as budget
+      left join transactions as transaction
+        on transaction.user_id = ${userId}
+        and transaction.category_id = budget.category_id
+        and transaction.type = 'expense'
+        and transaction.deleted_at is null
+        and transaction.transaction_at >= (budget.period_start::timestamp at time zone 'Asia/Jakarta')
+        and transaction.transaction_at < ((budget.period_end + interval '1 day')::timestamp at time zone 'Asia/Jakarta')
+      where budget.user_id = ${userId}
+        and budget.period_type = 'custom'
+      group by budget.id
+    )
     select
       budget.id,
       budget.category_id,
@@ -172,29 +212,27 @@ export async function listOwnedBudgets(
       budget.warning_threshold_bps,
       budget.warning_days_remaining,
       budget.status,
-      coalesce((
-        select sum(transaction.amount)
-        from transactions as transaction
-        where transaction.user_id = ${userId}
-          and transaction.category_id = budget.category_id
-          and transaction.type = 'expense'
-          and transaction.deleted_at is null
-          and (
-            (budget.period_type = 'monthly'
-              and transaction.transaction_at >= ${windows.monthStart}::timestamp at time zone 'Asia/Jakarta'
-              and transaction.transaction_at < ${windows.monthEndExclusive}::timestamp at time zone 'Asia/Jakarta')
-            or (budget.period_type = 'weekly'
-              and transaction.transaction_at >= ${windows.weekStart}::timestamp at time zone 'Asia/Jakarta'
-              and transaction.transaction_at < ${windows.weekEndExclusive}::timestamp at time zone 'Asia/Jakarta')
-            or (budget.period_type = 'custom'
-              and transaction.transaction_at >= (budget.period_start::timestamp at time zone 'Asia/Jakarta')
-              and transaction.transaction_at < ((budget.period_end + interval '1 day')::timestamp at time zone 'Asia/Jakarta'))
-          )
-      ), 0)::text as usage
+      coalesce(
+        case budget.period_type
+          when 'monthly' then monthly_usage.usage
+          when 'weekly' then weekly_usage.usage
+          else custom_usage.usage
+        end,
+        0
+      )::text as usage
     from budgets as budget
     inner join categories as category
       on category.id = budget.category_id
       and category.user_id = ${userId}
+    left join monthly_usage
+      on budget.period_type = 'monthly'
+      and monthly_usage.category_id = budget.category_id
+    left join weekly_usage
+      on budget.period_type = 'weekly'
+      and weekly_usage.category_id = budget.category_id
+    left join custom_usage
+      on budget.period_type = 'custom'
+      and custom_usage.budget_id = budget.id
     where budget.user_id = ${userId}
     order by
       case when budget.status = 'active' then 0 else 1 end,

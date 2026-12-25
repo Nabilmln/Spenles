@@ -55,7 +55,7 @@ export default async function TransactionsPage({
           accounts={[]}
           categories={[]}
           initialRows={[]}
-          total={0}
+          initialHasMore={false}
         />
       </div>
     );
@@ -132,7 +132,7 @@ async function HistoryPanel({
       accounts={options.accounts}
       categories={options.categories}
       initialRows={result.rows}
-      total={result.total}
+      initialHasMore={result.hasMore}
     />
   );
 }

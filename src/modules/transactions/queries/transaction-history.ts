@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import type { Database } from "@/db/types";
 import { accounts, categories, transactions } from "@/db/schema";
@@ -30,39 +30,36 @@ export async function listTransactionHistory(
   const offset = (page - 1) * pageSize;
   const where = and(...conditions(userId, filters));
 
-  const [rawRows, countRows] = await Promise.all([
-    database
-      .select({
-        id: transactions.id,
-        type: transactions.type,
-        amount: transactions.amount,
-        transactionAt: transactions.transactionAt,
-        note: transactions.note,
-        categoryName: categories.name,
-        categoryId: categories.id,
-        categoryIcon: categories.icon,
-      })
-      .from(transactions)
-      .innerJoin(categories, categoryJoin(userId))
-      .innerJoin(
-        accounts,
-        and(
-          eq(accounts.id, transactions.accountId),
-          eq(accounts.userId, userId),
-        ),
-      )
-      .where(where)
-      .orderBy(desc(transactions.transactionAt), desc(transactions.id))
-      .limit(pageSize)
-      .offset(offset),
-    database
-      .select({ value: count() })
-      .from(transactions)
-      .innerJoin(categories, categoryJoin(userId))
-      .where(where),
-  ]);
+  // Fetch one extra row to determine whether another page exists without a separate COUNT(*).
+  const rawRows = await database
+    .select({
+      id: transactions.id,
+      type: transactions.type,
+      amount: transactions.amount,
+      transactionAt: transactions.transactionAt,
+      note: transactions.note,
+      categoryName: categories.name,
+      categoryId: categories.id,
+      categoryIcon: categories.icon,
+    })
+    .from(transactions)
+    .innerJoin(categories, categoryJoin(userId))
+    .innerJoin(
+      accounts,
+      and(
+        eq(accounts.id, transactions.accountId),
+        eq(accounts.userId, userId),
+      ),
+    )
+    .where(where)
+    .orderBy(desc(transactions.transactionAt), desc(transactions.id))
+    .limit(pageSize + 1)
+    .offset(offset);
 
-  const rows: TransactionHistoryRow[] = rawRows.map((row) => ({
+  const hasMore = rawRows.length > pageSize;
+  const pageRows = hasMore ? rawRows.slice(0, pageSize) : rawRows;
+
+  const rows: TransactionHistoryRow[] = pageRows.map((row) => ({
     id: row.id,
     type: row.type,
     amount: row.amount.toString(),
@@ -75,12 +72,8 @@ export async function listTransactionHistory(
     destinationAccountName: null,
   }));
 
-  const total = Number(countRows[0]?.value ?? 0);
-
   return {
     rows,
-    total,
-    totalPages: Math.ceil(total / pageSize),
-    hasMore: total > page * pageSize,
+    hasMore,
   };
 }

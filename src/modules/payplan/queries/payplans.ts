@@ -165,6 +165,59 @@ function hydrateSlip(
   };
 }
 
+async function fetchPayplanItems(
+  userId: string,
+  database: Database,
+  payplanId?: string,
+) {
+  const planFilter = payplanId
+    ? sql`and item.payplan_id = ${payplanId}::uuid`
+    : sql``;
+  return database.execute<RawPayplanItem>(sql`
+    select
+      item.id,
+      item.payplan_id,
+      item.kind,
+      item.category_id,
+      category.name as category_name,
+      category.icon as category_icon,
+      item.label,
+      item.icon,
+      item.allocated_amount::text,
+      item.sort_order,
+      coalesce(sum(tx.amount), 0)::text as spent_amount
+    from payplan_items as item
+    inner join payplans as plan
+      on plan.id = item.payplan_id
+      and plan.user_id = ${userId}
+    left join categories as category
+      on category.id = item.category_id
+      and category.user_id = ${userId}
+    left join transactions as tx
+      on item.kind = 'expense'
+      and tx.user_id = ${userId}
+      and tx.category_id = item.category_id
+      and tx.type = 'expense'
+      and tx.deleted_at is null
+      and tx.transaction_at >= (plan.payday_date::timestamp at time zone 'Asia/Jakarta')
+      and tx.transaction_at < (plan.next_payday_date::timestamp at time zone 'Asia/Jakarta')
+    where item.user_id = ${userId}
+      ${planFilter}
+    group by
+      item.id,
+      item.payplan_id,
+      item.kind,
+      item.category_id,
+      category.name,
+      category.icon,
+      item.label,
+      item.icon,
+      item.allocated_amount,
+      item.sort_order
+    order by item.sort_order asc, item.id asc
+  `);
+}
+
 export async function listOwnedPayplans(
   userId: string,
   database: Database = db,
@@ -183,41 +236,7 @@ export async function listOwnedPayplans(
       where user_id = ${userId}
       order by payday_date desc, created_at desc, id desc
     `),
-    database.execute<RawPayplanItem>(sql`
-      select
-        item.id,
-        item.payplan_id,
-        item.kind,
-        item.category_id,
-        category.name as category_name,
-        category.icon as category_icon,
-        item.label,
-        item.icon,
-        item.allocated_amount::text,
-        item.sort_order,
-        case
-          when item.kind = 'expense' then coalesce((
-            select sum(tx.amount)
-            from transactions as tx
-            where tx.user_id = ${userId}
-              and tx.category_id = item.category_id
-              and tx.type = 'expense'
-              and tx.deleted_at is null
-              and tx.transaction_at >= (plan.payday_date::timestamp at time zone 'Asia/Jakarta')
-              and tx.transaction_at < (plan.next_payday_date::timestamp at time zone 'Asia/Jakarta')
-          ), 0)
-          else 0
-        end::text as spent_amount
-      from payplan_items as item
-      inner join payplans as plan
-        on plan.id = item.payplan_id
-        and plan.user_id = ${userId}
-      left join categories as category
-        on category.id = item.category_id
-        and category.user_id = ${userId}
-      where item.user_id = ${userId}
-      order by item.sort_order asc, item.id asc
-    `),
+    fetchPayplanItems(userId, database),
   ]);
 
   const itemsByPlan = new Map<string, RawPayplanItem[]>();
@@ -270,42 +289,7 @@ export async function getOwnedPayplanDetail(
         and user_id = ${userId}
       limit 1
     `),
-    database.execute<RawPayplanItem>(sql`
-      select
-        item.id,
-        item.payplan_id,
-        item.kind,
-        item.category_id,
-        category.name as category_name,
-        category.icon as category_icon,
-        item.label,
-        item.icon,
-        item.allocated_amount::text,
-        item.sort_order,
-        case
-          when item.kind = 'expense' then coalesce((
-            select sum(tx.amount)
-            from transactions as tx
-            where tx.user_id = ${userId}
-              and tx.category_id = item.category_id
-              and tx.type = 'expense'
-              and tx.deleted_at is null
-              and tx.transaction_at >= (plan.payday_date::timestamp at time zone 'Asia/Jakarta')
-              and tx.transaction_at < (plan.next_payday_date::timestamp at time zone 'Asia/Jakarta')
-          ), 0)
-          else 0
-        end::text as spent_amount
-      from payplan_items as item
-      inner join payplans as plan
-        on plan.id = item.payplan_id
-        and plan.user_id = ${userId}
-      left join categories as category
-        on category.id = item.category_id
-        and category.user_id = ${userId}
-      where item.payplan_id = ${payplanId}::uuid
-        and item.user_id = ${userId}
-      order by item.sort_order asc, item.id asc
-    `),
+    fetchPayplanItems(userId, database, payplanId),
   ]);
 
   const plan = planResult.rows[0];

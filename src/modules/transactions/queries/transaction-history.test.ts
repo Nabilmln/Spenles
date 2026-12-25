@@ -29,36 +29,33 @@ describe("transaction-history query parameterization", () => {
     expect(built.params).toContain("%O'Reilly') or 1=1 -- \\%\\_\\\\%");
   });
 
-  it("maps rows and pagination metadata without raw SQL execution", async () => {
-    let executedRaw = false;
+  it("uses pageSize + 1 lookahead to compute hasMore without a separate count query", async () => {
+    let selectCalls = 0;
+    let requestedLimit: number | undefined;
+    const rowsPlusOne = Array.from({ length: 16 }, (_, index) => ({
+      id: `tx-${index + 1}`,
+      type: "expense" as const,
+      amount: 25000n,
+      transactionAt: new Date("2026-12-20T10:00:00.000Z"),
+      note: "O'Reilly book",
+      categoryName: "Education",
+      categoryId: "cat-1",
+      categoryIcon: "book",
+    }));
+
     const mockDb = {
-      execute: () => {
-        executedRaw = true;
-        throw new Error("sql.raw execute should not be called");
-      },
-      select: (fields: Record<string, unknown>) => {
-        const isCount = "value" in fields;
-        const resultRows = isCount
-          ? [{ value: 16 }]
-          : [
-              {
-                id: "tx-1",
-                type: "expense",
-                amount: 25000n,
-                transactionAt: new Date("2026-12-20T10:00:00.000Z"),
-                note: "O'Reilly book",
-                categoryName: "Education",
-                categoryId: "cat-1",
-                categoryIcon: "book",
-              },
-            ];
+      select: () => {
+        selectCalls += 1;
         const chain = {
           from: () => chain,
           innerJoin: () => chain,
-          where: () => (isCount ? Promise.resolve(resultRows) : chain),
+          where: () => chain,
           orderBy: () => chain,
-          limit: () => chain,
-          offset: () => Promise.resolve(resultRows),
+          limit: (value: number) => {
+            requestedLimit = value;
+            return chain;
+          },
+          offset: () => Promise.resolve(rowsPlusOne),
         };
         return chain;
       },
@@ -70,16 +67,14 @@ describe("transaction-history query parameterization", () => {
       mockDb,
     );
 
-    expect(executedRaw).toBe(false);
-    expect(result.total).toBe(16);
-    expect(result.totalPages).toBe(2);
+    expect(selectCalls).toBe(1);
+    expect(requestedLimit).toBe(16);
     expect(result.hasMore).toBe(true);
+    expect(result.rows).toHaveLength(15);
     expect(result.rows[0]).toMatchObject({
       id: "tx-1",
       amount: "25000",
       note: "O'Reilly book",
-      sourceAccountName: null,
-      destinationAccountName: null,
     });
   });
 });

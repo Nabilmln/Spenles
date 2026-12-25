@@ -43,7 +43,7 @@ export function TransactionHistorySection({
   accounts,
   categories,
   initialRows,
-  total,
+  initialHasMore,
 }: {
   filters: TransactionFilters;
   accounts: { id: string; name: string }[];
@@ -55,24 +55,24 @@ export function TransactionHistorySection({
     color: string | null;
   }[];
   initialRows: TransactionCardRow[];
-  total: number;
+  initialHasMore: boolean;
 }) {
   const toast = useToast();
   const [rows, setRows] = useState(initialRows);
   const [page, setPage] = useState(INITIAL_PAGE);
   const [loading, setLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(initialRows.length < total);
+  const [hasMore, setHasMore] = useState(initialHasMore);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
 
   const [prevInitial, setPrevInitial] = useState(initialRows);
-  const [prevTotal, setPrevTotal] = useState(total);
-  if (prevInitial !== initialRows || prevTotal !== total) {
+  const [prevHasMore, setPrevHasMore] = useState(initialHasMore);
+  if (prevInitial !== initialRows || prevHasMore !== initialHasMore) {
     setPrevInitial(initialRows);
-    setPrevTotal(total);
+    setPrevHasMore(initialHasMore);
     setRows(initialRows);
     setPage(INITIAL_PAGE);
-    setHasMore(initialRows.length < total);
+    setHasMore(initialHasMore);
   }
 
   const [selected, setSelected] = useState<{ id: string; type: TransactionCardRow["type"] } | null>(null);
