@@ -5,8 +5,12 @@ import { ContentSkeleton } from "./content-skeleton";
 
 describe("foundational feedback components", () => {
   it("renders an honest Phase 01 empty state", () => {
-    render(<EmptyState />);
+    const { container } = render(<EmptyState />);
     expect(screen.getByRole("heading", { name: "No financial activity yet" })).toBeInTheDocument();
+    expect(container.querySelector("img")).toHaveAttribute(
+      "src",
+      expect.stringContaining("empty-state-mascot"),
+    );
     expect(screen.queryByText(/Rp\s?\d/)).not.toBeInTheDocument();
   });
 
