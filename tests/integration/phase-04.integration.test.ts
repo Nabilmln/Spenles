@@ -25,10 +25,10 @@ import {
   createOwnedBudget,
   setOwnedBudgetStatus,
 } from "@/modules/budgets/services/budget-mutations";
-import { listOwnedBudgets, getOwnedBudget } from "@/modules/budgets/queries/budgets";
+import { listOwnedBudgets } from "@/modules/budgets/queries/budgets";
 import { createOwnedTransaction, softDeleteOwnedTransaction } from "@/modules/transactions/services/transaction-mutations";
 import { todayJakartaDate } from "@/lib/dates/calendar";
-import { getSelectedAndPreviousTotals } from "@/modules/dashboard/queries/dashboard-queries";
+import { getDailyIncomeExpenseAggregates } from "@/modules/dashboard/queries/dashboard-queries";
 import { getTestDatabase } from "@/test/database";
 
 describe("Phase 04 financial domains", () => {
@@ -212,17 +212,9 @@ describe("Phase 04 financial domains", () => {
       endDateExclusive: "2026-09-01",
       label: "Agustus",
     };
-    const previous = {
-      start: new Date("2026-07-01T00:00:00Z"),
-      end: interval.start,
-      startDate: "2026-07-01",
-      endDateExclusive: "2026-08-01",
-      label: "Juli",
-    };
-    const before = await getSelectedAndPreviousTotals(
+    const before = await getDailyIncomeExpenseAggregates(
       userA,
       interval,
-      previous,
       database,
     );
     await createOwnedTransfer(database, userA, {
@@ -232,10 +224,9 @@ describe("Phase 04 financial domains", () => {
       transferredAt: new Date("2026-08-06T00:00:00Z"),
       note: null,
     });
-    const after = await getSelectedAndPreviousTotals(
+    const after = await getDailyIncomeExpenseAggregates(
       userA,
       interval,
-      previous,
       database,
     );
     expect(after).toEqual(before);
@@ -404,8 +395,10 @@ describe("Phase 04 financial domains", () => {
     });
     expect(owned.ok).toBe(true);
 
-    const own = await getOwnedBudget(userA, owned.ok ? owned.id : "", database);
-    expect(own?.id).toBe(owned.ok ? owned.id : "");
+    const ownedId = owned.ok ? owned.id : "";
+    const ownBudgets = await listOwnedBudgets(userA, database);
+    const own = ownBudgets.find((item) => item.id === ownedId);
+    expect(own?.id).toBe(ownedId);
     expect(own?.amount).toBe("150000");
     expect(own?.periodType).toBe("monthly");
 
@@ -420,22 +413,17 @@ describe("Phase 04 financial domains", () => {
     });
     expect(foreign.ok).toBe(true);
 
-    const crossRead = await getOwnedBudget(
-      userA,
-      foreign.ok ? foreign.id : "",
-      database,
-    );
-    expect(crossRead).toBeNull();
+    const foreignId = foreign.ok ? foreign.id : "";
+    const crossReadBudgets = await listOwnedBudgets(userA, database);
+    expect(crossReadBudgets.some((item) => item.id === foreignId)).toBe(false);
 
-    const reverse = await getOwnedBudget(
-      userB,
-      owned.ok ? owned.id : "",
-      database,
-    );
-    expect(reverse).toBeNull();
-
-    expect(getOwnedBudget(userA, "00000000-0000-4000-8000-000000000000", database))
-      .resolves.toBeNull();
+    const userBBudgets = await listOwnedBudgets(userB, database);
+    expect(userBBudgets.some((item) => item.id === ownedId)).toBe(false);
+    expect(
+      ownBudgets.some(
+        (item) => item.id === "00000000-0000-4000-8000-000000000000",
+      ),
+    ).toBe(false);
   });
 
   it("aggregates net savings from transfers into savings-designated accounts", async () => {

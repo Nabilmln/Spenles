@@ -10,10 +10,7 @@ import {
 } from "@/db/schema";
 import { ensureUserFoundationWithDatabase } from "@/modules/onboarding/services/ensure-user-foundation";
 import { getTestDatabase } from "@/test/database";
-import {
-  listTransactions,
-  getTransactionOptions,
-} from "./transactions";
+import { getTransactionOptions } from "./transactions";
 import { listTransactionHistory } from "./transaction-history";
 
 const database = getTestDatabase();
@@ -179,14 +176,13 @@ afterAll(async () => {
 
 describe("transaction search and pagination", () => {
   it("finds transactions by note or description", async () => {
-    const result = await listTransactions(
+    const result = await listTransactionHistory(
       userA,
       { ...baseFilters, q: "abc123" },
       database,
     );
 
-    expect(result.total).toBe(11);
-    expect(result.totalPages).toBe(1);
+    expect(result.hasMore).toBe(false);
     expect(result.rows).toHaveLength(11);
     expect(result.rows[0].note).toBe("abc123 batch 8");
     expect(result.rows.every((row) => row.note !== "abc123 yang dihapus")).toBe(
@@ -195,24 +191,25 @@ describe("transaction search and pagination", () => {
   });
 
   it("finds transactions by category name", async () => {
-    const result = await listTransactions(
+    const result = await listTransactionHistory(
       userA,
       { ...baseFilters, q: "zqy" },
       database,
     );
 
-    expect(result.total).toBe(1);
+    expect(result.hasMore).toBe(false);
+    expect(result.rows).toHaveLength(1);
     expect(result.rows[0].note).toBeNull();
     expect(result.rows[0].categoryName).toBe("Transportasi Harian Zqy");
   });
 
   it("scopes searches to the authenticated user only", async () => {
-    const own = await listTransactions(
+    const own = await listTransactionHistory(
       userA,
       { ...baseFilters, q: "abc123" },
       database,
     );
-    const other = await listTransactions(
+    const other = await listTransactionHistory(
       userB,
       { ...baseFilters, q: "abc123" },
       database,
@@ -221,24 +218,24 @@ describe("transaction search and pagination", () => {
     expect(own.rows.every((row) => row.note !== "abc123 milik user lain")).toBe(
       true,
     );
-    expect(other.total).toBe(1);
+    expect(other.rows).toHaveLength(1);
     expect(other.rows[0].note).toBe("abc123 milik user lain");
   });
 
   it("preserves pagination while searching", async () => {
-    const pageOne = await listTransactions(
+    const pageOne = await listTransactionHistory(
       userA,
       { ...baseFilters, q: "abc123", page: 1, pageSize: 10 },
       database,
     );
-    const pageTwo = await listTransactions(
+    const pageTwo = await listTransactionHistory(
       userA,
       { ...baseFilters, q: "abc123", page: 2, pageSize: 10 },
       database,
     );
 
-    expect(pageOne.total).toBe(11);
-    expect(pageOne.totalPages).toBe(2);
+    expect(pageOne.hasMore).toBe(true);
+    expect(pageTwo.hasMore).toBe(false);
     expect(pageOne.rows).toHaveLength(10);
     expect(pageTwo.rows).toHaveLength(1);
     expect(

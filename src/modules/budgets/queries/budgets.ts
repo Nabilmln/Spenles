@@ -243,57 +243,6 @@ export async function listOwnedBudgets(
   return result.rows.map((row) => mapBudget(row, today));
 }
 
-export async function getOwnedBudget(
-  userId: string,
-  budgetId: string,
-  database: Database = db,
-) {
-  const today = todayJakartaDate();
-  const windows = computeWindows(today);
-  const result = await database.execute<RawBudget>(sql`
-    select
-      budget.id,
-      budget.category_id,
-      category.name as category_name,
-      category.icon as category_icon,
-      budget.period_type,
-      budget.period_start::text,
-      budget.period_end::text,
-      budget.amount::text,
-      budget.warning_threshold_bps,
-      budget.warning_days_remaining,
-      budget.status,
-      coalesce((
-        select sum(transaction.amount)
-        from transactions as transaction
-        where transaction.user_id = ${userId}
-          and transaction.category_id = budget.category_id
-          and transaction.type = 'expense'
-          and transaction.deleted_at is null
-          and (
-            (budget.period_type = 'monthly'
-              and transaction.transaction_at >= ${windows.monthStart}::timestamp at time zone 'Asia/Jakarta'
-              and transaction.transaction_at < ${windows.monthEndExclusive}::timestamp at time zone 'Asia/Jakarta')
-            or (budget.period_type = 'weekly'
-              and transaction.transaction_at >= ${windows.weekStart}::timestamp at time zone 'Asia/Jakarta'
-              and transaction.transaction_at < ${windows.weekEndExclusive}::timestamp at time zone 'Asia/Jakarta')
-            or (budget.period_type = 'custom'
-              and transaction.transaction_at >= (budget.period_start::timestamp at time zone 'Asia/Jakarta')
-              and transaction.transaction_at < ((budget.period_end + interval '1 day')::timestamp at time zone 'Asia/Jakarta'))
-          )
-      ), 0)::text as usage
-    from budgets as budget
-    inner join categories as category
-      on category.id = budget.category_id
-      and category.user_id = ${userId}
-    where budget.user_id = ${userId}
-      and budget.id = ${budgetId}
-    limit 1
-  `);
-  const row = result.rows[0];
-  return row ? mapBudget(row, today) : null;
-}
-
 export async function listActiveExpenseCategoryOptions(
   userId: string,
   database: Database = db,

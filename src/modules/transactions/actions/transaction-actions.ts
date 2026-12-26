@@ -10,7 +10,7 @@ import {
   softDeleteOwnedTransaction,
   updateOwnedTransaction,
 } from "../services/transaction-mutations";
-import { getTransaction, getTransactionOptions, listTransactions } from "../queries/transactions";
+import { getTransaction, getTransactionOptions } from "../queries/transactions";
 import { listTransactionHistory } from "../queries/transaction-history";
 import { transactionFilterSchema, type TransactionFilters } from "../schemas/transaction-filters";
 
@@ -59,20 +59,6 @@ export async function loadMoreTransactionHistoryAction(
   return {
     rows: result.rows,
     hasMore: result.hasMore,
-  };
-}
-
-export async function loadMoreTransactionsAction(
-  filters: TransactionFilters,
-  page: number,
-) {
-  const user = await requireSessionUser();
-  const parsed = transactionFilterSchema.safeParse({ ...filters, page });
-  if (!parsed.success) return { rows: [], hasMore: false };
-  const result = await listTransactions(user.id, parsed.data);
-  return {
-    rows: result.rows,
-    hasMore: result.total > parsed.data.page * parsed.data.pageSize,
   };
 }
 

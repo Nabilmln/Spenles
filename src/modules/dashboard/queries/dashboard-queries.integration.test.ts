@@ -4,12 +4,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { accounts, categories, profiles, transactions } from "@/db/schema";
 import { ensureUserFoundationWithDatabase } from "@/modules/onboarding/services/ensure-user-foundation";
 import { getTestDatabase } from "@/test/database";
-import { resolveDashboardPeriods } from "../services/periods";
+import { monthIntervalForKey } from "../services/periods";
 import {
-  getCategoryExpenseAggregates,
-  getMonthlyAggregates,
-  getRecentDashboardTransactions,
-  getSelectedAndPreviousTotals,
+  getDailyIncomeExpenseAggregates,
+  getRecentActivityTransactions,
 } from "./dashboard-queries";
 
 const database = getTestDatabase();
@@ -17,12 +15,7 @@ const userA = `phase03-test-a-${randomUUID()}`;
 const userB = `phase03-test-b-${randomUUID()}`;
 const planUserA = `phase03-plan-a-${randomUUID()}`;
 const planUserB = `phase03-plan-b-${randomUUID()}`;
-const periods = resolveDashboardPeriods(
-  {
-    selection: { kind: "month", month: "2026-08" },
-  },
-  new Date("2026-08-05T10:00:00.000Z"),
-);
+const selectedInterval = monthIntervalForKey("2026-08");
 
 let accountA = "";
 let accountB = "";
@@ -229,62 +222,25 @@ afterAll(async () => {
   await database.execute(sql`analyze transactions`);
 });
 
-describe("Phase 03 dashboard queries", () => {
-  it("returns exact selected and previous totals for only the owned active rows", async () => {
-    const result = await getSelectedAndPreviousTotals(
+describe("dashboard queries", () => {
+  it("groups daily income and expense aggregates for owned active rows", async () => {
+    const rows = await getDailyIncomeExpenseAggregates(
       userA,
-      periods.selected,
-      periods.previous,
+      selectedInterval,
       database,
     );
 
-    expect(result).toEqual({
-      selected: {
-        income: 9_007_199_254_741_091n,
-        expense: 81n,
-      },
-      previous: { income: 80n, expense: 20n },
-    });
-  });
+    const totalIncome = rows.reduce((sum, row) => sum + row.income, 0n);
+    const totalExpense = rows.reduce((sum, row) => sum + row.expense, 0n);
 
-  it("groups the selected boundary instant into the Jakarta calendar month", async () => {
-    const rows = await getMonthlyAggregates(
-      userA,
-      periods.selected,
-      database,
-    );
-
-    expect(rows).toEqual([
-      {
-        period: "2026-08",
-        income: 9_007_199_254_741_091n,
-        expense: 81n,
-      },
-    ]);
-  });
-
-  it("retains an archived owned category in historical distribution", async () => {
-    const rows = await getCategoryExpenseAggregates(
-      userA,
-      periods.selected,
-      database,
-    );
-
-    expect(rows.reduce((sum, row) => sum + row.expense, 0n)).toBe(81n);
-    expect(rows).toContainEqual(
-      expect.objectContaining({
-        categoryId: expenseCategoryA2,
-        name: "Arsip Dashboard",
-        expense: 60n,
-      }),
-    );
-    expect(rows.every((row) => row.categoryId !== incomeCategoryB)).toBe(true);
+    expect(totalIncome).toBe(9_007_199_254_741_091n);
+    expect(totalExpense).toBe(81n);
   });
 
   it("returns five stable, owned, non-deleted recent transactions", async () => {
-    const rows = await getRecentDashboardTransactions(
+    const rows = await getRecentActivityTransactions(
       userA,
-      periods.selected,
+      selectedInterval,
       database,
     );
 
@@ -300,15 +256,16 @@ describe("Phase 03 dashboard queries", () => {
     expect(rows.every((row) => row.categoryId.length > 0)).toBe(true);
   });
 
-  it("returns no User A totals when queried with User B ownership", async () => {
-    const result = await getSelectedAndPreviousTotals(
+  it("isolates User B aggregates and categories", async () => {
+    const rows = await getDailyIncomeExpenseAggregates(
       userB,
-      periods.selected,
-      periods.previous,
+      selectedInterval,
       database,
     );
 
-    expect(result.selected).toEqual({ income: 700n, expense: 0n });
+    expect(rows).toEqual([
+      { period: "2026-08-15", income: 700n, expense: 0n },
+    ]);
     const categoriesForB = await database
       .select({ userId: categories.userId })
       .from(categories)

@@ -7,6 +7,5 @@ export * from "./components/services-section";
 export * from "./queries/dashboard-queries";
 export * from "./schemas/dashboard-filters";
 export * from "./services/chart-contracts";
-export * from "./services/financial-metrics";
 export * from "./services/periods";
 export * from "./types/dashboard";

@@ -3,8 +3,6 @@ import "server-only";
 import {
   and,
   asc,
-  count,
-  desc,
   eq,
   gte,
   isNull,
@@ -17,57 +15,11 @@ import type { Database } from "@/db/types";
 import { conditionalSumSql } from "@/db/sql-helpers";
 import { accounts, categories, transactions } from "@/db/schema";
 import { getPeriodSavings } from "@/modules/accounts";
-import { getDailyIncomeExpenseAggregates } from "@/modules/dashboard";
-import { monthIntervalForKey } from "@/modules/dashboard";
+import { getDailyIncomeExpenseAggregates, monthIntervalForKey } from "@/modules/dashboard";
 import { jakartaNowDate } from "@/lib/dates/jakarta";
 import { buildMonthlyExpenseOverview } from "../services/expense-overview";
 import type { TransactionFilters } from "../schemas/transaction-filters";
-import { categoryJoin, conditions, dateInterval } from "./transaction-search";
-
-export async function listTransactions(
-  userId: string,
-  filters: TransactionFilters,
-  database: Database = db,
-) {
-  const where = and(...conditions(userId, filters));
-  const primary = filters.sort === "amount" ? transactions.amount : transactions.transactionAt;
-  const direction = filters.direction === "asc" ? asc : desc;
-  const order = filters.sort === "amount"
-    ? [direction(primary), desc(transactions.transactionAt), desc(transactions.id)]
-    : [direction(primary), direction(transactions.id)];
-  const [rows, totals] = await Promise.all([
-    database
-      .select({
-        id: transactions.id,
-        type: transactions.type,
-        amount: transactions.amount,
-        transactionAt: transactions.transactionAt,
-        note: transactions.note,
-        accountName: accounts.name,
-        categoryName: categories.name,
-        categoryId: categories.id,
-        categoryIcon: categories.icon,
-      })
-      .from(transactions)
-      .innerJoin(accounts, and(eq(accounts.id, transactions.accountId), eq(accounts.userId, userId)))
-      .innerJoin(categories, categoryJoin(userId))
-      .where(where)
-      .orderBy(...order)
-      .limit(filters.pageSize)
-      .offset((filters.page - 1) * filters.pageSize),
-    database
-      .select({ value: count() })
-      .from(transactions)
-      .innerJoin(categories, categoryJoin(userId))
-      .where(where),
-  ]);
-  const total = totals[0]?.value ?? 0;
-  return {
-    rows: rows.map((row) => ({ ...row, amount: row.amount.toString() })),
-    total,
-    totalPages: Math.ceil(total / filters.pageSize),
-  };
-}
+import { dateInterval } from "./transaction-search";
 
 export async function getTransaction(userId: string, id: string) {
   const rows = await db
