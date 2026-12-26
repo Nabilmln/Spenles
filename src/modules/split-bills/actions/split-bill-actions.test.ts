@@ -161,14 +161,16 @@ describe("createAndFinalizeSplitBillAction", () => {
   });
 
   it("does not redirect when calculation validation throws", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.calculateSplitBill.mockImplementation(() => {
       throw new Error("calculation failed");
     });
 
     const result = await createAndFinalizeSplitBillAction({}, formData());
 
-    expect(result.error).toBe("The bill could not be processed: calculation failed");
+    expect(result.error).toBe("The bill could not be processed. Please try again.");
     expect(mocks.createOwnedSplitBillDraft).not.toHaveBeenCalled();
     expect(mocks.redirect).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 });
